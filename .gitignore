@@ -163,3 +163,7 @@ world_cup/worldcup_sqrt_continuous_nojacobian
 # Book PDFs
 Bayesian_Workflow_book.pdf
 Bayesian_Workflow_book_gray.pdf
+
+# crashes project
+data-raw/
+stan_output/
