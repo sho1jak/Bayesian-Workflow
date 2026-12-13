@@ -1,9 +1,14 @@
-#' ---
-#' image: ../social-cards/birthdays.png
-#' title: "Model building: Time-series decomposition for birthdays"
-#' author: "Aki Vehtari"
-#' date: 2020-12-28
-#' date-modified: today
+# Sarah's bayesian stats project wherein she is trying very very hard
+
+# Our model is a Time-series decomposition for car crashes
+
+# We are modifying the code created by Aki Vehtari 
+# for a time-series decomposition for crash_data
+# in the text "Bayesian Workflow" written by Andrew Gelman,
+# Aki Vehtari and Richard McElreath. 
+
+
+#-----------not mine from here down
 #' date-format: iso
 #' format:
 #'   html:
@@ -12,13 +17,9 @@
 #'     code-download: true
 #'     code-tools: true
 #' bibliography: ../casestudies.bib
-#' ---   FOR SARAH: 
+#WHATEVER THAT M,EANS 
 #'
-#' This notebook includes the code for Bayesian Workflow book Chapter
-#' 27 *Model building: Time-series decomposition for birthdays*.
-#'
-#' # Introduction
-#'
+#
 #' We analyse the relative number of crashes per day in USA 1969--1988
 #' using Gaussian process time series model with several model
 #' components that can explain the long term, seasonal, weekly, day of
@@ -30,7 +31,7 @@
 #' [@Zhang+etal:2022:pathfinder] to quickly check that model code
 #' produces something reasonable and to initialize MCMC sampling.
 #'
-#' Stan model codes are available in [the corresponding git repo](https://github.com/avehtari/Bayesian-Workflow/tree/master/birthdays).
+#' Stan model codes are available in [the corresponding git repo](https://github.com/avehtari/Bayesian-Workflow/tree/master/crash_data).
 #'
 #' -------------
 #'
@@ -82,32 +83,28 @@ source(root("crashes", "plot_helpers.R"))
 
 #' # Data
 #'
-#' Load birthdays per day in USA 1969-1988:
-birthdays <- read_csv(root("crashes/data", "crashes_nyc_daily.csv"))
+#' Load crash_data per day in USA 1969-1988:
+crash_data <- read_csv(root("crashes/data", "crashes_nyc_daily.csv"))
 
 #' Add date type column for plotting
-birthdays <- birthdays |>
+crash_data <- crash_data |>
   mutate(date = as.Date("2012-06-30") + id,
          crashes_relative100 = crashes / mean(crashes) * 100)
 
 #' ## Plot all crashes
-#'
-#' We can see slow variation in trend, yearly pattern, and especially
-#' in the later years spread to lower and higher values.
+#' 
 #| label: fig-crashes-data-all
 #| fig-height: 4
 #| fig-width: 8
-birthdays |>
+crash_data |>
   ggplot(aes(x = date, y = crashes)) +
   geom_point(color = col_data) +
-  labs(x = "Date", y = "Relative number of crashes")
+  labs(x = "Date", y = "Crashes per Day")
 
 #' ## Plot all crashes as relative to mean
-#'
-#' To make the interpretation we switch to examine the relative
-#' change, with the mean level denoted with 100.
+#' 
 #| label: fig-crashes-data-all-relative
-birthdays |>
+crash_data |>
   ggplot(aes(x = date, y = crashes_relative100)) +
   geom_point(color = col_data) +
   layers_hline100 +
@@ -115,12 +112,9 @@ birthdays |>
 
 #' ## Plot mean per day of year
 #'
-#' We can see the generic pattern in yearly seasonal trend simply by
-#' averaging over each day of year (day_of_year has numbers from 1 to
-#' 366 every year with leap day being 60 and 1st March 61 also on
-#' non-leap-years).
+#' 
 #| label: fig-crashes-per-day-of-year
-birthdays |>
+crash_data |>
   group_by(day_of_year2) |>
   summarise(meancrashes = mean(crashes_relative100)) |>
   ggplot(aes(x = as.Date("2016-12-31") + day_of_year2, y = meancrashes)) +
@@ -131,67 +125,35 @@ birthdays |>
 
 #' ## Plot mean per day of week
 #' 
-#' We can see the generic pattern in weekly trend simply by averaging
-#' over each day of week.
+#'
 #| label: fig-crashes-per-day-of-week
-birthdays |>
+crash_data |>
   group_by(day_of_week) |>
   summarise(meancrashes = mean(crashes_relative100)) |>
   ggplot(aes(x = day_of_week, y = meancrashes)) +
   geom_point(color = col_data, size = 4) +
   layers_hline100 +
   layers_scale_weekday +
-  labs(x = "Day of week", y = "Relative number of crashes of week")
+  labs(x = "Day of week", y = "Relative crashes per day of week")
+
+
+
+
 
 #' # Previous analyses
 #' 
-#' We had analysed the same data before (see @BDA3) and thus we
-#' already had an idea of what kind of model to use. Previously we
-#' used GPstuff software which is Gaussian process specific software
-#' for Matlab and Octave. As Stan has aimed to be very generic it can
-#' be slower than specialized software for some specific models such
-#' as Gaussian processes, but Stan provides more flexibility in the
-#' model definition.
-#'
-#' @Riutort-Mayol:2023:HSGP demonstrate Hilbert space approximate
-#' basis function approximation of Gaussian processes also for the
-#' same birthday data. In the experiments the inference was slower
-#' than expected raising suspicion of inefficient model code or bad
-#' posterior shape due to bad model specification.
-#'
-#' # Workflow for quick iterative model building
-#'
-#' Even we have general idea for the model (slow trend, seasonal
-#' trend, weekday effect, etc), adding them all at once to the model
-#' makes the model complex and difficult to debug and solve the
-#' computational problems. It is thus natural to build the model
-#' gradually and check that each addition works before adding the next
-#' model component. During this iterative model building we want the
-#' inference to be fast, but it doesn't need to be very accurate as
-#' long as qualitatively the new model is reasonable. For quick
-#' testing and iterative model building we can use optimization,
-#' Pathfinder [@Zhang+etal:2022:pathfinder] and shorter MCMC chains
-#' that we would not recommend for the final inference.  Furthermore,
-#' in this specific example, the new additions are qualitatively so
-#' clear improvements that there is no need for quantitative model
-#' comparison whether the additions are ``significant'' (see also
-#' @Navarro:2019:between) and there is no danger of overfitting (see
-#' also @McLatchie-Vehtari:2024). Although there is one part of the
-#' model where the data is weakly informative and the prior choices
-#' seem to matter and we'll get back to this and consequences
-#' later. Overall we build tens of different models, but illustrate
-#' here only the main line.
+#' Stan and hilbert space approximations
+#' much of the trends in the car crash data is genuinely
+#' the exact opposite of the birth datas
+#' awesome
 #' 
-#' # Models for relative number of birthdays
-#'
-#' As the relative number of crashes is positive it's natural to model
-#' the logarithm value. The generic form of the models is
-#' $$
-#' y \sim \mathrm{normal}(f(x), \sigma),
-#' $$
-#' where $f$ is different and gradually more complex function
-#' conditional on $x$ that includes running day number, day of year,
-#' day of week and eventually some special floating US bank holidays.
+#' the slow trend works for most of the series, but is bad
+#' for the march-june 202 covid flop
+#' 
+#' Nonetheless, for now we still run the slow trend to work on
+#' building our model
+#' iteratively, even
+#' 
 #'
 #' ## Model 1: Slow trend
 #'
@@ -205,29 +167,19 @@ birthdays |>
 #' \end{aligned}
 #' $$
 #' where GP has exponentiated quadratic covariance function.
-#' 
-#' In this phase, the code by @Riutort-Mayol:2023:HSGP was cleaned
-#' and written to be more efficient, but only the one GP component was
-#' included to make the testing easier. Although the code was made
-#' more efficient, the aim wasn't to make it the fastest possible, as
-#' the later model changes may have bigger effect on the performance
-#' (it's good to avoid premature optimization). We also use quite small
-#' number of basis functions to make the code run faster, and only
-#' later examine more carefully whether the number of basis function
-#' is sufficient compared to the posterior of the length scale (see,
-#' @Riutort-Mayol:2023:HSGP).
+#'
 #'
 
-#' Compile Stan model [gpbf1.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/birthdays/gpbf1.stan) which includes [gpbasisfun_functions.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/birthdays/gpbasisfun_functions.stan).
+#' Compile Stan model
 #| label: model1
 #| results: hide
 model1 <- cmdstan_model(stan_file = root("crashes", "gpbf1.stan"),
                         include_paths = root("crashes"))
 
 #' Data to be passed to Stan
-standata1 <- list(x = birthdays$id,
-                  y = log(birthdays$crashes_relative100),
-                  N = length(birthdays$id),
+standata1 <- list(x = crash_data$id,
+                  y = log(crash_data$crashes_relative100),
+                  N = length(crash_data$id),
                   c_f1 = 1.5,
                   M_f1 = 20)
 
@@ -235,18 +187,8 @@ standata1 <- list(x = birthdays$id,
 #' approximation and priors restrict the complexity of GP, we can
 #' safely use optimization to find maximum a posteriori (MAP) estimate
 #' get a very quick initial result to check that the model code is
-#' computing what we intended (e.g. no NaN, Infs, or nonsensical
-#' results). As there are only 24 parameters and 7305 observations
-#' it's likely that the posterior in the unconstrained parameter space
-#' is close to normal. To obtain the correct mode in the unconstrained
-#' space, we need to call Stan optimizer with option `jacobian = TRUE`
-#' (see [Laplace and Jacobian case
-#' study](https://users.aalto.fi/~ave/casestudies/Jacobian/jacobian.html)
-#' for illustration). Initialization at 0 in unconstrained space is
-#' good for most GP models. In this case the optimization takes less
-#' than one second while MCMC sampling with default options would have
-#' taken several minutes. Although this result can be useful in a
-#' quick workflow, the result should not be used as the final result.
+#' computing what we intended 
+#' for meow, we optimize similarly to the text. we will deviate later!
 #| label: opt1
 #| results: hide
 tic('Finding MAP for model 1 with optimization')
@@ -256,26 +198,29 @@ opt1 <- model1$optimize(data = standata1, init = 0, algorithm = "bfgs",
 #| cache: true
 mytoc()
 
+#rejoice! it worked!
+
 #' Check whether parameters have reasonable values
 odraws1 <- opt1$draws()
 subset(odraws1, variable = c("intercept", "sigma_f1", "lengthscale_f1", "sigma")) |>
   as.data.frame() |>
   tt()
 
+#so, our dataset has a very different temporal pattern from the birthday one,
+#which is annoying
+#so, from here on out, we must make some alterations
 #' Compare the model to the data
 #| label: fig-crashes-opt1-vs-data
 oEf <- exp(as.numeric(subset(odraws1, variable = "f")))
-make_pf(birthdays, oEf) + layers_hline100
+make_pf(crash_data, oEf) + layers_hline100
 
-#' We can obtain a bit more information by making a normal
-#' approximation at the mode in the unconstrained parameter space. As
-#' Laplace was the first one to use the modal normal approximation,
-#' the method is commonly called Laplace method. Stan samples from the
-#' normal approximation in the unconstrained space and transforms the
-#' obtained draws to the constrained space. Stan's Laplace method uses
-#' `jacobian = TRUE` by default. As we did already optimize, we can pass
-#' the optimization result to the Laplace method. With additional 2s
-#' we get 400 approximate draws.
+#we can see from this so far:
+#the more gradual drifts from 2012-2019 are modeled pretty well
+#however, the 2020 drop is not.
+#' 
+#' Obtain more info by running this normal approx in the unconstrained
+#' parameter space. Known as the Laplace method.
+#' 
 #| label: lap1
 #| results: hide
 #| cache: true
@@ -293,38 +238,24 @@ summarise_draws(subset(ldraws1, variable = c("intercept", "sigma_f1", "lengthsca
                 default_summary_measures()) |>
   tt()
 
-#' At the moment, the Laplace method doesn't automatically run
-#' diagnostic to assess the quality of the normal approximation, but
-#' we can do it manually by checking the Pareto-$\hat{k}$ diagnostic for
-#' the importance sampling weights if the normal approximation would be used as
-#' a proposal distribution [@Vehtari+etal:PSIS:2024].
+#next, check pareto k-hat diagnostic to check the quality
+#of the normal approx 
+
 ldraws1 |>
   mutate_variables(lw = lp__ - lp_approx__, w = exp(lw - max(lw))) |> 
   subset_draws(variable = "w") |>
   summarise_draws(pareto_diags, .args = list(tail = "right")) |>
   tt()
 
-#' Here `khat` is larger than 0.7 indicating that importance sampling
-#' even with Pareto smoothing is not able to provide accurate
-#' adjustment. `min_ss` indicates how many draws would be needed to
-#' get an accurate importance weighting adjustment, and in this case the
-#' number is impractically big. Even the Laplace approximation can be
-#' useful, this diagnostic shows that we would eventually want to run
-#' MCMC for more accurate inference.
-#' 
+#' a khat of 1.1 is not good. Since it is above 0.7, importance sampling
+#' cannot provide a good enough adjustment, and min ss of inf
+#' means increasing the draws will not help
+#' Next step:compare the result using MCMC chains
 
-#' After we get the model working using optimization we can compare
-#' the result to using short MCMC chains which will also provide us
-#' additional information on speed of different code implementations
-#' for the same model. We intentionally use just 1/10th length from
-#' the usual recommendation, as during the iterative model building a
-#' rough results are sufficient. When testing the code we initially
-#' used just one chain, but at this point running four chains with
-#' four core CPU doesn't add much to the wall clock time, but gives
-#' more information of how easy it is sample from the posterior and
-#' can reveal if there are multiple modes. Although the result from
-#' short chains can be useful in a quick workflow, the result should
-#' not be used as the final result.
+
+#' We compare the result using MCMC chains.This is mainly code optimization
+#' stuff that I barely understand but appreciate nonetheless
+#' 
 #| label: fit1
 #| results: hide
 #| cache: true
@@ -335,22 +266,11 @@ fit1 <- model1$sample(data = standata1, iter_warmup = 100, iter_sampling = 100,
 #| cache: true
 mytoc()
 
-#' Depending on the random seed and luck, we sometimes observed that
-#' some of the chains got stuck in different modes. We could see this
-#' in high Rhat and low ESS diagnostic values. When updating this
-#' case study, we didn't see multimodality with a few different
-#' seeds, but you can see such an example in [Illustration of simple
-#' problematic posteriors case study](https://users.aalto.fi/~ave/casestudies/Problems/problems.html)
-#' 
+
 
 #' We can reduce the possibility of getting stuck in minor modes and
-#' improve the warmup by using Pathfinder algorithm. Pathfinder runs
-#' several optimizations, but chooses a normal approximation along the
-#' optimization path that minimizes ``exclusive''-Kullback-Leibler
-#' distance from the approximation to the target posterior. Pathfinder
-#' is better than Laplace for highly skewed and funnel like posteriors
-#' which are typical for hierarchical model. We get 400 draws from
-#' 10 Pathfinder runs.
+#' improve the warmup by using Pathfinder algorithm. How kind! 
+#'  We get 400 draws from 10 Pathfinder runs.
 #| label: pth1
 #| cache: true
 tic('Sampling from Pathfinder approximation of model 1 posterior')
@@ -362,7 +282,7 @@ pth1 <- model1$pathfinder(data = standata1, init = 0.1,
 mytoc()
 
 #' Pathfinder provides automatically Pareto-$\hat{k}$ diagnostic which
-#' is high, indicating the normal approximation is not good. When
+#' is high, indicating the normal approximation is not good. (true) When
 #' Pareto-$\hat{k}$ is very high the Pareto smoothed importance
 #' sampling returns fewer distinct draws, and it is useful to check that, too.
 pdraws1 <- pth1$draws()
@@ -374,16 +294,13 @@ summarise_draws(subset(pdraws1, variable = c("intercept", "sigma_f1", "lengthsca
                 default_summary_measures()) |>
   tt()
 
-#' In this case, we get more than one distinct draw, and the draws do
-#' have reasonable values and we get also some information about the
-#' uncertainty in the posterior (as with Laplace method). We use only
-#' `default_summary_measures()` as the MCMC diagnostics are not useful
-#' for Pathfinder draws.
-#' 
-#' The Pathfinder draws can be used to initialize MCMC as they are
-#' likely to be closer to where most of the posterior mass is than the
-#' default Stan initialization using uniform random draws from -2 to 2
-#' (in unconstrained space).
+#' Our criteria is more than 1 distinct draw, of which we have 34
+#' So, we continue.
+#' These pathfinder draws can initialize MCMC, and are good as 
+#' they tend to be more likely to be closer to where the posterior mass
+#' is as opposed to the normie stan initialization, which was just using
+#' uniform draws. 
+
 #| label: fit1init
 #| results: hide
 #| cache: true
@@ -395,55 +312,50 @@ fit1 <- model1$sample(data = standata1, iter_warmup = 100, iter_sampling = 100,
 #| cache: true
 mytoc()
 
-#' In many of the following short MCMC samplings we get some or many
-#' divergences and usually very large number of treedepth
-#' exceedences. Divergences indicate possible bias and should be
-#' eventually investigated carefully. Treedepth exceedences indicate
-#' strong posterior dependencies and slow mixing and sometimes the
-#' posterior can be much improved by changing the parameterization or
-#' priors, but as the treedepth exceedences don't indicate bias there
-#' is no need for more careful analysis if the resulting ESS and MCSE
-#' values are good for the purpose in hand.  We'll come back later to
-#' more careful analysis of the final models.
+#' 
+#' Let's not check the results of that:
 draws1 <- fit1$draws()
 summarise_draws(subset(draws1, variable = c("intercept", "sigma_f1", "lengthscale_f1", "sigma"))) |>
   tt()
-#' Trace plot shows slow mixing but no multimodality.
+#rhat=1 for all variables, so none of the chains got stuck in a different mode
+
+#' Trace plot
 #| label: fig-crashes-fit1-trace
 #| out-width: 100%
 mcmc_trace(draws1, regex_pars = c("intercept", "sigma_f1", "lengthscale_f1", "sigma"))
+#The trace plot shows some slow mixing, but
+#no multimodality which is about alright
 
-#' The model result from short MCMC chains looks very similar to the
-#' optimization result.
+#' Fit plot:
 #| label: fig-crashes-fit1-vs-data
 #| fig-height: 4
 #| fig-width: 8
 draws1 <- as_draws_matrix(draws1)
 Ef <- exp(apply(subset(draws1, variable = "f"), 2, median))
-make_pf(birthdays, Ef) + layers_hline100
+make_pf(crash_data, Ef) + layers_hline100
+#what do we see from this lovely fit plot?
+#the slow drift 2012-2019 is still good, but the drop occurs too early.
+#the curve is also still too high in 2020 era, and th recovery post that
+#is underestimated still.
 
-#' If we compare the result from short sampling to optimizing, we
-#' don't see practical difference in the predictions (although we see
-#' later more differences between optimization and MCMC).
+
+#'Model comparison:
 #| label: fig-crashes-opt1-vs-fit1
-birthdays |>
+crash_data |>
   mutate(Ef = Ef,
          oEf = oEf) |>
   ggplot(aes(x = Ef, y = oEf)) +
   geom_point(color = col_data) +
   geom_abline() +
   labs(x = "Ef from short Markov chain", y = "Ef from optimizing")
+#the points all lie on the diagonal, so the fit from the optimization
+#and thev posterior median from MCMC are the same.
+#So, MCMC and the optimization have the same aura on the fitted trend
 
-#' After the first version of this notebook, [Nikolas Siccha examined
-#' more carefully the posterior
-#' correlations](https://github.com/nsiccha/birthday) and noticed
-#' strong correlation between intercept and the first basis
-#' function. Stan's dynamic HMC is so efficient that the inference is
-#' successful anyway. Nikolas suggested removing the intercept
-#' term. The intercept term is not necessarily needed as the data has
-#' been centered. We test a model without the explicit intercept term.
-#'
-#' Compile Stan model [gpbf1b.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/birthdays/gpbf1b.stan)
+
+#'One suggestion is to drop the intercept. This was a suggestion made for the bday
+#'data, but we will give it a try as well.
+#' Compile Stan model [gpbf1b.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf1b.stan)
 #| label: model1b
 #| results: hide
 model1b <- cmdstan_model(stan_file = root("crashes", "gpbf1b.stan"),
@@ -473,32 +385,38 @@ fit1b <- model1b$sample(data = standata1, iter_warmup = 100, iter_sampling = 100
 #| cache: true
 mytoc()
 
-#' The sampling is even faster, indicating that the strong posterior
-#' correlation in the first model was causing troubles for the
-#' adaptation in the short warmup.
+
+#' In the birthday model, the sampling was faster. The same holds here
+#' I did an extra check on this running:
+#' fit1$time()$chains
+#'fit1b$time()$chains
+#'in the console. All is well.
 draws1b <- fit1b$draws()
 summarise_draws(subset(draws1b, variable = c("sigma_f1", "lengthscale_f1", "sigma"))) |>
   tt()
-#' Examining the trace plots don't show multimodality
+
+#' Trace plot:
 #| label: fig-crashes-fit1b-trace
 #| out-width: 100%
 mcmc_trace(draws1b, regex_pars = c("sigma_f1", "lengthscale_f1", "sigma"))
+#All three chains still overlap. sigma is well constrained between 0.47-0.5,
+#the lengthscale stays similarly centered, and while sigmaf1 has more spikes,
+#the chains all still return to the same place.
 
-#' We drop global intercept from the rest of the models, but continue
-#' using Pathfinder to initialize the sampling.
+#' So, similarly to the bday mode, we drop global intercept from the rest of the models,
+#'  but continue using Pathfinder to initialize the sampling.
 #'
 #' Compare the mean and sd of parameters from Pathfinder and
-#' MCMC. When the normal approximation is not good, Pathfinder tends
-#' to underestimate the posterior variance, which makes it less useful
-#' for setting the initial mass matrix. Thus, here we are using Pathfinder
-#' only to get initial values for MCMC.
+#' MCMC:
 #| label: fig-crashes-pth1-vs-fit1
 variables <- names(model1b$variables()$parameters)
 sp <- summarise_draws(subset(pth1b$draws(), variable = variables))
 sm <- summarise_draws(subset(draws1b, variable = variables))
 make_pth_vs_fit(sm, sp)
+#Pathfinder gets the parameter values roughly correct, but underestimates their uncertainty
 
-#' 
+
+#' Now, dropping the intercept, let's move on to our second model iteration!
 #' ## Model 2: Slow trend + yearly seasonal trend
 #' 
 #' The model 2 adds yearly seasonal trend using GP with periodic
@@ -531,16 +449,16 @@ make_pth_vs_fit(sm, sp)
 #' short MCMC chains and sampling diagnostic tools were crucial for
 #' fast experimentation and solving the problem.
 #' 
-#' Compile Stan model 2 (the fixed version) [gpbf2.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/birthdays/gpbf2.stan)
+#' Compile Stan model 2 (the fixed version) [gpbf2.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf2.stan)
 #| label: model2
 #| results: hide
 model2 <- cmdstan_model(stan_file = root("crashes", "gpbf2.stan"),
                         include_paths = root("crashes"))
 
 #' Data to be passed to Stan
-standata2 <- list(x = birthdays$id,
-                  y = log(birthdays$crashes_relative100),
-                  N = length(birthdays$id),
+standata2 <- list(x = crash_data$id,
+                  y = log(crash_data$crashes_relative100),
+                  N = length(crash_data$id),
                   c_f1 = 1.5,
                   M_f1 = 20,
                   J_f2 = 20)
@@ -576,12 +494,12 @@ summarise_draws(subset(pdraws2, variable = c("sigma_", "lengthscale_", "sigma"),
 draws2 <- as_draws_matrix(pdraws2)
 Ef <- exp(apply(subset(draws2, variable = "f"), 2, median))
 Ef1 <- apply(subset(draws2, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(birthdays$crashes_relative100)))
+Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
 Ef2 <- apply(subset(draws2, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(birthdays$crashes_relative100)))
-pf  <- make_pf(birthdays, Ef) + layers_hline100
-pf1 <- make_pf1(birthdays, Ef1)
-pf2 <- make_pf2(birthdays, Ef2)
+Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
+pf  <- make_pf(crash_data, Ef) + layers_hline100
+pf1 <- make_pf1(crash_data, Ef1)
+pf2 <- make_pf2(crash_data, Ef2)
 compose_3panel(pf, pf1, pf2)
 
 #' Even Pareto-$\hat{k}$ indicated that Pathfinder approximation was
@@ -617,12 +535,12 @@ summarise_draws(subset(draws2, variable = c("sigma_", "lengthscale_", "sigma"), 
 draws2 <- as_draws_matrix(draws2)
 Ef <- exp(apply(subset(draws2, variable = "f"), 2, median))
 Ef1 <- apply(subset(draws2, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(birthdays$crashes_relative100)))
+Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
 Ef2 <- apply(subset(draws2, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(birthdays$crashes_relative100)))
-pf  <- make_pf(birthdays, Ef) + layers_hline100
-pf1 <- make_pf1(birthdays, Ef1)
-pf2 <- make_pf2(birthdays, Ef2)
+Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
+pf  <- make_pf(crash_data, Ef) + layers_hline100
+pf1 <- make_pf1(crash_data, Ef1)
+pf2 <- make_pf2(crash_data, Ef2)
 compose_3panel(pf, pf1, pf2)
 
 #' Seasonal component has reasonable fit to the data.
@@ -653,20 +571,20 @@ make_pth_vs_fit(sm, sp)
 #' \end{aligned}
 #' $$
 #' 
-#' Compile Stan model 3 [gpbf3.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/birthdays/gpbf3.stan)
+#' Compile Stan model 3 [gpbf3.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf3.stan)
 #| label: model3
 #| results: hide
 model3 <- cmdstan_model(stan_file = root("crashes", "gpbf3.stan"),
                         include_paths = root("crashes"))
 
 #' Data to be passed to Stan
-standata3 <- list(x = birthdays$id,
-                  y = log(birthdays$crashes_relative100),
-                  N = length(birthdays$id),
+standata3 <- list(x = crash_data$id,
+                  y = log(crash_data$crashes_relative100),
+                  N = length(crash_data$id),
                   c_f1 = 1.5, # factor c of basis functions for GP for f1
                   M_f1 = 20,  # number of basis functions for GP for f1
                   J_f2 = 20,  # number of basis functions for periodic f2
-                  day_of_week = birthdays$day_of_week)
+                  day_of_week = crash_data$day_of_week)
 
 #' Pathfinder is faster than sampling (although this result can be
 #' useful in a quick workflow, the result should not be used as the
@@ -699,15 +617,15 @@ summarise_draws(subset(pdraws3, variable = c("sigma_", "lengthscale_", "sigma", 
 draws3 <- as_draws_matrix(pdraws3)
 Ef <- exp(apply(subset(draws3, variable = "f"), 2, median))
 Ef1 <- apply(subset(draws3, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(birthdays$crashes_relative100)))
+Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
 Ef2 <- apply(subset(draws3, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(birthdays$crashes_relative100)))
+Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
 Ef_day_of_week <- apply(subset(draws3, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(birthdays$crashes_relative100)))
-pf  <- make_pf(birthdays, Ef)
-pf1 <- make_pf1(birthdays, Ef1)
-pf2 <- make_pf2(birthdays, Ef2)
-pf3 <- make_pf3(birthdays, Ef_day_of_week)
+Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
+pf  <- make_pf(crash_data, Ef)
+pf1 <- make_pf1(crash_data, Ef1)
+pf2 <- make_pf2(crash_data, Ef2)
+pf3 <- make_pf3(crash_data, Ef_day_of_week)
 compose_4panel(pf, pf1, pf2, pf3)
 
 #' Sample short chains using the Pathfinder result as initial values
@@ -736,15 +654,15 @@ summarise_draws(subset(draws3, variable = c("beta_f3"))) |>
 draws3 <- as_draws_matrix(draws3)
 Ef <- exp(apply(subset(draws3, variable = "f"), 2, median))
 Ef1 <- apply(subset(draws3, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(birthdays$crashes_relative100)))
+Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
 Ef2 <- apply(subset(draws3, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(birthdays$crashes_relative100)))
+Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
 Ef_day_of_week <- apply(subset(draws3, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(birthdays$crashes_relative100)))
-pf  <- make_pf(birthdays, Ef)
-pf1 <- make_pf1(birthdays, Ef1)
-pf2 <- make_pf2(birthdays, Ef2, date_breaks = "2 month")
-pf3 <- make_pf3(birthdays, Ef_day_of_week)
+Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
+pf  <- make_pf(crash_data, Ef)
+pf1 <- make_pf1(crash_data, Ef1)
+pf2 <- make_pf2(crash_data, Ef2, date_breaks = "2 month")
+pf3 <- make_pf3(crash_data, Ef_day_of_week)
 compose_4panel(pf, pf1, pf2, pf3)
 
 #' Weekday effects are easy to estimate as there are about thousand
@@ -781,22 +699,22 @@ make_pth_vs_fit(sm, sp)
 #' where $g_3$ has GP prior with zero mean and exponentiated quadratic
 #' covariance function.
 #' 
-#' Compile Stan model 4 [gpbf4.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/birthdays/gpbf4.stan)
+#' Compile Stan model 4 [gpbf4.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf4.stan)
 #| label: model4
 #| results: hide
 model4 <- cmdstan_model(stan_file = root("crashes", "gpbf4.stan"),
                         include_paths = root("crashes"))
 
 #' Data to be passed to Stan
-standata4 <- list(x = birthdays$id,
-                  y = log(birthdays$crashes_relative100),
-                  N = length(birthdays$id),
+standata4 <- list(x = crash_data$id,
+                  y = log(crash_data$crashes_relative100),
+                  N = length(crash_data$id),
                   c_f1 = 1.5, # factor c of basis functions for GP for f1
                   M_f1 = 20,  # number of basis functions for GP for f1
                   J_f2 = 20,  # number of basis functions for periodic f2
                   c_g3 = 1.5, # factor c of basis functions for GP for g3
                   M_g3 = 5,   # number of basis functions for GP for g3
-                  day_of_week = birthdays$day_of_week) 
+                  day_of_week = crash_data$day_of_week) 
 
 #' Pathfinder is faster than sampling (although this result can be
 #' useful in a quick workflow, the result should not be used as the
@@ -829,17 +747,17 @@ summarise_draws(subset(pdraws4, variable = c("sigma_", "lengthscale_", "sigma", 
 draws4 <- as_draws_matrix(pdraws4)
 Ef <- exp(apply(subset(draws4, variable = "f"), 2, median))
 Ef1 <- apply(subset(draws4, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(birthdays$crashes_relative100)))
+Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
 Ef2 <- apply(subset(draws4, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(birthdays$crashes_relative100)))
+Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
 Ef_day_of_week <- apply(subset(draws4, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(birthdays$crashes_relative100)))
+Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
 Ef3 <- apply(subset(draws4, variable = "f3"), 2, median)
-Ef3 <- exp(Ef3 - mean(Ef3) + mean(log(birthdays$crashes_relative100)))
-pf   <- make_pf(birthdays, Ef) + layers_hline100
-pf1  <- make_pf1(birthdays, Ef1)
-pf2  <- make_pf2(birthdays, Ef2)
-pf3b <- make_pf3b(birthdays, Ef3)
+Ef3 <- exp(Ef3 - mean(Ef3) + mean(log(crash_data$crashes_relative100)))
+pf   <- make_pf(crash_data, Ef) + layers_hline100
+pf1  <- make_pf1(crash_data, Ef1)
+pf2  <- make_pf2(crash_data, Ef2)
+pf3b <- make_pf3b(crash_data, Ef3)
 compose_4panel(pf, pf1, pf2, pf3b)
 
 #' Sample short chains using the Pathfinder result as initial values
@@ -868,17 +786,17 @@ summarise_draws(subset(draws4, variable = c("beta_f3"))) |>
 draws4 <- as_draws_matrix(draws4)
 Ef <- exp(apply(subset(draws4, variable = "f"), 2, median))
 Ef1 <- apply(subset(draws4, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(birthdays$crashes_relative100)))
+Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
 Ef2 <- apply(subset(draws4, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(birthdays$crashes_relative100)))
+Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
 Ef_day_of_week <- apply(subset(draws4, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(birthdays$crashes_relative100)))
+Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
 Ef3 <- apply(subset(draws4, variable = "f3"), 2, median)
-Ef3 <- exp(Ef3 - mean(Ef3) + mean(log(birthdays$crashes_relative100)))
-pf   <- make_pf(birthdays, Ef) + layers_hline100
-pf1  <- make_pf1(birthdays, Ef1)
-pf2  <- make_pf2(birthdays, Ef2, date_breaks = "2 month")
-pf3b <- make_pf3b(birthdays, Ef3)
+Ef3 <- exp(Ef3 - mean(Ef3) + mean(log(crash_data$crashes_relative100)))
+pf   <- make_pf(crash_data, Ef) + layers_hline100
+pf1  <- make_pf1(crash_data, Ef1)
+pf2  <- make_pf2(crash_data, Ef2, date_breaks = "2 month")
+pf3b <- make_pf3b(crash_data, Ef3)
 compose_4panel(pf, pf1, pf2, pf3b)
 
 #' The model fits well the different branches visible in plotted daily
@@ -925,24 +843,24 @@ make_pth_vs_fit(sm, sp)
 #' much better results and using it to initialize MCMC, the sampling
 #' took only 2.5 minutes.
 #'
-#' Compile Stan model 5 [gpbf5.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/birthdays/gpbf5.stan)
+#' Compile Stan model 5 [gpbf5.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf5.stan)
 #| label: model5
 #| results: hide
 model5 <- cmdstan_model(stan_file = root("crashes", "gpbf5.stan"),
                         include_paths = root("crashes"))
 
 #' Data to be passed to Stan
-standata5 <- list(x = birthdays$id,
-                  y = log(birthdays$crashes_relative100),
-                  N = length(birthdays$id),
+standata5 <- list(x = crash_data$id,
+                  y = log(crash_data$crashes_relative100),
+                  N = length(crash_data$id),
                   c_f1 = 1.5, # factor c of basis functions for GP for f1
                   M_f1 = 20,  # number of basis functions for GP for f1
                   J_f2 = 20,  # number of basis functions for periodic f2
                   c_g3 = 1.5, # factor c of basis functions for GP for g3
                   M_g3 = 5,   # number of basis functions for GP for g3
                   scale_global = 0.1, # global scale for RHS prior
-                  day_of_week = birthdays$day_of_week,
-                  day_of_year = birthdays$day_of_year2) # 1st March = 61 every year
+                  day_of_week = crash_data$day_of_week,
+                  day_of_year = crash_data$day_of_year2) # 1st March = 61 every year
 
 #' Pathfinder is faster than sampling (although this result can be
 #' useful in a quick workflow, the result should not be used as the
@@ -980,7 +898,7 @@ summarise_draws(subset(pdraws5, variable = c("beta_f3")),
 #| fig-width: 8
 #| fig-height: 7
 draws5 <- as_draws_matrix(pdraws5)
-Ef4 <- apply(subset(draws5, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef4 <- apply(subset(draws5, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4) * 100
 data.frame(x = as.Date("2016-01-01") + 0:365, y = Ef4) |>
   ggplot(aes(x = x, y = y)) +
@@ -991,18 +909,18 @@ data.frame(x = as.Date("2016-01-01") + 0:365, y = Ef4) |>
 draws5 <- as_draws_matrix(pdraws5)
 Ef <- exp(apply(subset(draws5, variable = "f"), 2, median))
 Ef1 <- apply(subset(draws5, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(birthdays$crashes_relative100)))
+Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
 Ef2 <- apply(subset(draws5, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(birthdays$crashes_relative100)))
+Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
 Ef_day_of_week <- apply(subset(draws5, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(birthdays$crashes_relative100)))
-Ef4 <- apply(subset(draws5, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
+Ef4 <- apply(subset(draws5, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4) * 100
-pf   <- make_pf(birthdays, Ef)
-pf1  <- make_pf1(birthdays, Ef1)
-pf2  <- make_pf2(birthdays, Ef2)
-pf3  <- make_pf3(birthdays, Ef_day_of_week)
-f13  <- birthdays |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4) |> filter(day == 13)
+pf   <- make_pf(crash_data, Ef)
+pf1  <- make_pf1(crash_data, Ef1)
+pf2  <- make_pf2(crash_data, Ef2)
+pf3  <- make_pf3(crash_data, Ef_day_of_week)
+f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4) |> filter(day == 13)
 pf2b <- make_pf2b(Ef4, f13, holidays = "fixed")
 compose_6panel(pf, pf1, pf2, pf3, pf2b)
 
@@ -1084,7 +1002,7 @@ summarise_draws(subset(draws5, variable = c("beta_f3"))) |>
 #| fig-width: 8
 #| fig-height: 7
 draws5 <- as_draws_matrix(draws5)
-Ef4 <- apply(subset(draws5, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef4 <- apply(subset(draws5, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4) * 100
 data.frame(x = as.Date("2016-01-01") + 0:365, y = Ef4) |>
   ggplot(aes(x = x, y = y)) +
@@ -1095,18 +1013,18 @@ data.frame(x = as.Date("2016-01-01") + 0:365, y = Ef4) |>
 draws5 <- as_draws_matrix(draws5)
 Ef <- exp(apply(subset(draws5, variable = "f"), 2, median))
 Ef1 <- apply(subset(draws5, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(birthdays$crashes_relative100)))
+Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
 Ef2 <- apply(subset(draws5, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(birthdays$crashes_relative100)))
+Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
 Ef_day_of_week <- apply(subset(draws5, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(birthdays$crashes_relative100)))
-Ef4 <- apply(subset(draws5, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
+Ef4 <- apply(subset(draws5, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4) * 100
-pf   <- make_pf(birthdays, Ef)
-pf1  <- make_pf1(birthdays, Ef1)
-pf2  <- make_pf2(birthdays, Ef2)
-pf3  <- make_pf3(birthdays, Ef_day_of_week)
-f13  <- birthdays |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4) |> filter(day == 13)
+pf   <- make_pf(crash_data, Ef)
+pf1  <- make_pf1(crash_data, Ef1)
+pf2  <- make_pf2(crash_data, Ef2)
+pf3  <- make_pf3(crash_data, Ef_day_of_week)
+f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4) |> filter(day == 13)
 pf2b <- make_pf2b(Ef4, f13, holidays = "fixed")
 compose_6panel(pf, pf1, pf2, pf3, pf2b)
 
@@ -1141,21 +1059,21 @@ make_pth_vs_fit(sm, sp)
 #' \end{aligned}
 #' $$
 #' 
-#' Compile Stan model 6 [gpbf6.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/birthdays/gpbf6.stan)
+#' Compile Stan model 6 [gpbf6.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf6.stan)
 #| label: model6
 #| results: hide
 model6 <- cmdstan_model(stan_file = root("crashes", "gpbf6.stan"),
                         include_paths = root("crashes"))
 
 #' Data to be passed to Stan
-standata6 <- list(x = birthdays$id,
-                  y = log(birthdays$crashes_relative100),
-                  N = length(birthdays$id),
+standata6 <- list(x = crash_data$id,
+                  y = log(crash_data$crashes_relative100),
+                  N = length(crash_data$id),
                   c_f1 = 1.5, # factor c of basis functions for GP for f1
                   M_f1 = 20, # number of basis functions for GP for f1
                   J_f2 = 20, # number of basis functions for periodic f2
-                  day_of_week = birthdays$day_of_week,
-                  day_of_year = birthdays$day_of_year2) # 1st March = 61 every year
+                  day_of_week = crash_data$day_of_week,
+                  day_of_year = crash_data$day_of_year2) # 1st March = 61 every year
 
 #' Pathfinder is faster than sampling (although this result can be
 #' useful in a quick workflow, the result should not be used as the
@@ -1194,7 +1112,7 @@ summarise_draws(subset(pdraws6, variable = c("beta_f3")),
 #| fig-width: 8
 #| fig-height: 7
 draws6 <- as_draws_matrix(pdraws6)
-Ef4 <- apply(subset(draws6, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef4 <- apply(subset(draws6, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4) * 100
 data.frame(x = as.Date("2016-01-01") + 0:365, y = Ef4) |>
   ggplot(aes(x = x, y = y)) +
@@ -1205,18 +1123,18 @@ data.frame(x = as.Date("2016-01-01") + 0:365, y = Ef4) |>
 draws6 <- as_draws_matrix(draws6)
 Ef <- exp(apply(subset(draws6, variable = "f"), 2, median))
 Ef1 <- apply(subset(draws6, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(birthdays$crashes_relative100)))
+Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
 Ef2 <- apply(subset(draws6, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(birthdays$crashes_relative100)))
+Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
 Ef_day_of_week <- apply(subset(draws6, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(birthdays$crashes_relative100)))
-Ef4 <- apply(subset(draws6, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
+Ef4 <- apply(subset(draws6, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4) * 100
-pf   <- make_pf(birthdays, Ef)
-pf1  <- make_pf1(birthdays, Ef1)
-pf2  <- make_pf2(birthdays, Ef2)
-pf3  <- make_pf3(birthdays, Ef_day_of_week)
-f13  <- birthdays |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4) |> filter(day == 13)
+pf   <- make_pf(crash_data, Ef)
+pf1  <- make_pf1(crash_data, Ef1)
+pf2  <- make_pf2(crash_data, Ef2)
+pf3  <- make_pf3(crash_data, Ef_day_of_week)
+f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4) |> filter(day == 13)
 pf2b <- make_pf2b(Ef4, f13, holidays = "fixed")
 compose_6panel(pf, pf1, pf2, pf3, pf2b)
 
@@ -1265,7 +1183,7 @@ summarise_draws(subset(draws6, variable = c("beta_f3"))) |>
 #| fig-width: 8
 #| fig-height: 7
 draws6 <- as_draws_matrix(draws6)
-Ef4 <- apply(subset(draws6, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef4 <- apply(subset(draws6, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4) * 100
 data.frame(x = as.Date("2016-01-01") + 0:365, y = Ef4) |>
   ggplot(aes(x = x, y = y)) +
@@ -1276,18 +1194,18 @@ data.frame(x = as.Date("2016-01-01") + 0:365, y = Ef4) |>
 draws6 <- as_draws_matrix(draws6)
 Ef <- exp(apply(subset(draws6, variable = "f"), 2, median))
 Ef1 <- apply(subset(draws6, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(birthdays$crashes_relative100)))
+Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
 Ef2 <- apply(subset(draws6, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(birthdays$crashes_relative100)))
+Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
 Ef_day_of_week <- apply(subset(draws6, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(birthdays$crashes_relative100)))
-Ef4 <- apply(subset(draws6, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
+Ef4 <- apply(subset(draws6, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4) * 100
-pf   <- make_pf(birthdays, Ef)
-pf1  <- make_pf1(birthdays, Ef1)
-pf2  <- make_pf2(birthdays, Ef2)
-pf3  <- make_pf3(birthdays, Ef_day_of_week)
-f13  <- birthdays |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4) |> filter(day == 13)
+pf   <- make_pf(crash_data, Ef)
+pf1  <- make_pf1(crash_data, Ef1)
+pf2  <- make_pf2(crash_data, Ef2)
+pf3  <- make_pf3(crash_data, Ef_day_of_week)
+f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4) |> filter(day == 13)
 pf2b <- make_pf2b(Ef4, f13, holidays = "fixed")
 compose_6panel(pf, pf1, pf2, pf3, pf2b)
 
@@ -1316,16 +1234,16 @@ make_pth_vs_fit(sm, sp)
 #| fig-width: 8
 #| fig-height: 3
 draws6r <- as_draws_rvars(draws6)
-Ef4r <- exp(draws6r$beta_f4*sd(log(birthdays$crashes_relative100)))
+Ef4r <- exp(draws6r$beta_f4*sd(log(crash_data$crashes_relative100)))
 draws6 <- as_draws_matrix(draws6)
-Ef4 <- apply(subset(draws6, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef4 <- apply(subset(draws6, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4)
-f13  <- birthdays |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4) |> filter(day == 13)
+f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4) |> filter(day == 13)
 pf2c <- make_pf2c(Ef4, Ef4r, f13, holidays = "fixed")
 pf2c
 
 #| echo: false
-f13r <- birthdays |>
+f13r <- crash_data |>
   filter(year == 2016) |>
   select(day, date) |>
   mutate(ydist = Ef4r) |>
@@ -1350,7 +1268,7 @@ f13r <- birthdays |>
 #' Thanksgiving (fourth Thursday of November, and we include also the
 #' following Friday).
 #'
-#' Compile Stan model 7 [gpbf7.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/birthdays/gpbf7.stan)
+#' Compile Stan model 7 [gpbf7.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf7.stan)
 #| label: model7
 #| results: hide
 model7 <- cmdstan_model(stan_file = root("crashes", "gpbf7.stan"),
@@ -1358,23 +1276,23 @@ model7 <- cmdstan_model(stan_file = root("crashes", "gpbf7.stan"),
 
 #' Floating special days
 # Memorial day
-memorial_days <- with(birthdays, which(month == 5 & day_of_week == 1 & day >= 25))
+memorial_days <- with(crash_data, which(month == 5 & day_of_week == 1 & day >= 25))
 # Labor day
-labor_days <- with(birthdays, which(month == 9 & day_of_week == 1 & day <= 7))
+labor_days <- with(crash_data, which(month == 9 & day_of_week == 1 & day <= 7))
 labor_days <- c(labor_days, labor_days + 1)
 # Thanksgiving
-thanksgiving_days <- with(birthdays, which(month == 11 & day_of_week == 4 & day >= 22 & day <= 28))
+thanksgiving_days <- with(crash_data, which(month == 11 & day_of_week == 4 & day >= 22 & day <= 28))
 thanksgiving_days <- c(thanksgiving_days, thanksgiving_days + 1)
 
 #' Data to be passed to Stan
-standata7 <- list(x = birthdays$id,
-                  y = log(birthdays$crashes_relative100),
-                  N = length(birthdays$id),
+standata7 <- list(x = crash_data$id,
+                  y = log(crash_data$crashes_relative100),
+                  N = length(crash_data$id),
                   c_f1 = 1.5, # factor c of basis functions for GP for f1
                   M_f1 = 20,  # number of basis functions for GP for f1
                   J_f2 = 20,  # number of basis functions for periodic f2
-                  day_of_week = birthdays$day_of_week,
-                  day_of_year = birthdays$day_of_year2, # 1st March = 61 every year
+                  day_of_week = crash_data$day_of_week,
+                  day_of_year = crash_data$day_of_year2, # 1st March = 61 every year
                   memorial_days = memorial_days,
                   labor_days = labor_days,
                   thanksgiving_days = thanksgiving_days)
@@ -1412,23 +1330,23 @@ summarise_draws(subset(pdraws7, variable = c("beta_f3")),
 draws7 <- as_draws_matrix(pdraws7)
 Ef <- exp(apply(subset(draws7, variable = "f"), 2, median))
 Ef1 <- apply(subset(draws7, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(birthdays$crashes_relative100)))
+Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
 Ef2 <- apply(subset(draws7, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(birthdays$crashes_relative100)))
+Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
 Ef_day_of_week <- apply(subset(draws7, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(birthdays$crashes_relative100)))
-Ef4 <- apply(subset(draws7, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
+Ef4 <- apply(subset(draws7, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4) * 100
-Efloats <- apply(subset(draws7, variable = "beta_f5"), 2, median) * sd(log(birthdays$crashes_relative100))
+Efloats <- apply(subset(draws7, variable = "beta_f5"), 2, median) * sd(log(crash_data$crashes_relative100))
 Efloats <- exp(Efloats) * 100
 floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
 Ef4float <- Ef4
 Ef4float[floats1988] <- Ef4float[floats1988] * Efloats[c(1, 2, 2, 3, 3)] / 100
-pf   <- make_pf(birthdays, Ef)
-pf1  <- make_pf1(birthdays, Ef1)
-pf2  <- make_pf2(birthdays, Ef2)
-pf3  <- make_pf3(birthdays, Ef_day_of_week)
-f13  <- birthdays |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
+pf   <- make_pf(crash_data, Ef)
+pf1  <- make_pf1(crash_data, Ef1)
+pf2  <- make_pf2(crash_data, Ef2)
+pf3  <- make_pf3(crash_data, Ef_day_of_week)
+f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
 pf2b <- make_pf2b(Ef4float, f13, holidays = "floating")
 compose_6panel(pf, pf1, pf2, pf3, pf2b)
 
@@ -1472,23 +1390,23 @@ summarise_draws(subset(draws7, variable = c("beta_f3"))) |>
 draws7 <- as_draws_matrix(draws7)
 Ef <- exp(apply(subset(draws7, variable = "f"), 2, median))
 Ef1 <- apply(subset(draws7, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(birthdays$crashes_relative100)))
+Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
 Ef2 <- apply(subset(draws7, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(birthdays$crashes_relative100)))
+Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
 Ef_day_of_week <- apply(subset(draws7, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(birthdays$crashes_relative100)))
-Ef4 <- apply(subset(draws7, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
+Ef4 <- apply(subset(draws7, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4) * 100
-Efloats <- apply(subset(draws7, variable = "beta_f5"), 2, median) * sd(log(birthdays$crashes_relative100))
+Efloats <- apply(subset(draws7, variable = "beta_f5"), 2, median) * sd(log(crash_data$crashes_relative100))
 Efloats <- exp(Efloats) * 100
 floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
 Ef4float <- Ef4
 Ef4float[floats1988] <- Ef4float[floats1988] * Efloats[c(1, 2, 2, 3, 3)] / 100
-pf   <- make_pf(birthdays, Ef)
-pf1  <- make_pf1(birthdays, Ef1)
-pf2  <- make_pf2(birthdays, Ef2)
-pf3  <- make_pf3(birthdays, Ef_day_of_week)
-f13  <- birthdays |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
+pf   <- make_pf(crash_data, Ef)
+pf1  <- make_pf1(crash_data, Ef1)
+pf2  <- make_pf2(crash_data, Ef2)
+pf3  <- make_pf3(crash_data, Ef_day_of_week)
+f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
 pf2b <- make_pf2b(Ef4float, f13, holidays = "floating")
 compose_6panel(pf, pf1, pf2, pf3, pf2b)
 
@@ -1509,25 +1427,25 @@ make_pth_vs_fit(sm, sp)
 #| fig-width: 8
 #| fig-height: 3
 draws7r <- as_draws_rvars(draws7)
-Ef4r <- exp(draws7r$beta_f4*sd(log(birthdays$crashes_relative100)))
-Efloatsr <- exp(draws7r$beta_f5*sd(log(birthdays$crashes_relative100)))
+Ef4r <- exp(draws7r$beta_f4*sd(log(crash_data$crashes_relative100)))
+Efloatsr <- exp(draws7r$beta_f5*sd(log(crash_data$crashes_relative100)))
 floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
 Ef4floatr <- Ef4r
 Ef4floatr[floats1988] <- Ef4floatr[floats1988] * Efloatsr[c(1, 2, 2, 3, 3)]
 draws7 <- as_draws_matrix(draws7)
-Ef4 <- apply(subset(draws7, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef4 <- apply(subset(draws7, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4)
-Efloats <- apply(subset(draws7, variable = "beta_f5"), 2, median) * sd(log(birthdays$crashes_relative100))
+Efloats <- apply(subset(draws7, variable = "beta_f5"), 2, median) * sd(log(crash_data$crashes_relative100))
 Efloats <- exp(Efloats)
 floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
 Ef4float <- Ef4
 Ef4float[floats1988] <- Ef4float[floats1988] * Efloats[c(1, 2, 2, 3, 3)]
-f13  <- birthdays |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
+f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
 pf2c <- make_pf2c(Ef4float, Ef4floatr, f13, holidays = "floating")
 pf2c
 
 #| echo: false
-f13r <- birthdays |>
+f13r <- crash_data |>
   filter(year == 2016) |>
   select(day, date) |>
   mutate(ydist = Ef4floatr) |>
@@ -1545,7 +1463,7 @@ f13r <- birthdays |>
 #' As the day of year and floating day effects work well, we'll add
 #' the time dependent day of week effect back to the model.
 #' 
-#' Compile Stan model 8 [gpbf8.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/birthdays/gpbf8.stan)
+#' Compile Stan model 8 [gpbf8.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf8.stan)
 #| label: model8
 #| results: hide
 model8 <- cmdstan_model(stan_file = root("crashes", "gpbf8.stan"),
@@ -1553,25 +1471,25 @@ model8 <- cmdstan_model(stan_file = root("crashes", "gpbf8.stan"),
 
 #' Floating special days
 # Memorial day
-memorial_days <- with(birthdays, which(month == 5 & day_of_week == 1 & day >= 25))
+memorial_days <- with(crash_data, which(month == 5 & day_of_week == 1 & day >= 25))
 # Labor day
-labor_days <- with(birthdays, which(month == 9 & day_of_week == 1 & day <= 7))
+labor_days <- with(crash_data, which(month == 9 & day_of_week == 1 & day <= 7))
 labor_days <- c(labor_days, labor_days + 1)
 # Thanksgiving
-thanksgiving_days <- with(birthdays, which(month == 11 & day_of_week == 4 & day >= 22 & day <= 28))
+thanksgiving_days <- with(crash_data, which(month == 11 & day_of_week == 4 & day >= 22 & day <= 28))
 thanksgiving_days <- c(thanksgiving_days, thanksgiving_days + 1)
 
 #' Data to be passed to Stan
-standata8 <- list(x = birthdays$id,
-                  y = log(birthdays$crashes_relative100),
-                  N = length(birthdays$id),
+standata8 <- list(x = crash_data$id,
+                  y = log(crash_data$crashes_relative100),
+                  N = length(crash_data$id),
                   c_f1 = 1.5, # factor c of basis functions for GP for f1
                   M_f1 = 20,  # number of basis functions for GP for f1
                   J_f2 = 20,  # number of basis functions for periodic f2
                   c_g3 = 1.5, # factor c of basis functions for GP for g3
                   M_g3 = 5,   # number of basis functions for GP for g3
-                  day_of_week = birthdays$day_of_week,
-                  day_of_year = birthdays$day_of_year2, # 1st March = 61 every year
+                  day_of_week = crash_data$day_of_week,
+                  day_of_year = crash_data$day_of_year2, # 1st March = 61 every year
                   memorial_days = memorial_days,
                   labor_days = labor_days,
                   thanksgiving_days = thanksgiving_days)
@@ -1610,25 +1528,25 @@ summarise_draws(subset(pdraws8, variable = c("beta_f3")),
 draws8 <- as_draws_matrix(pdraws8)
 Ef <- exp(apply(subset(draws8, variable = "f"), 2, median))
 Ef1 <- apply(subset(draws8, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(birthdays$crashes_relative100)))
+Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
 Ef2 <- apply(subset(draws8, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(birthdays$crashes_relative100)))
+Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
 Ef_day_of_week <- apply(subset(draws8, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(birthdays$crashes_relative100)))
+Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
 Ef3 <- apply(subset(draws8, variable = "f3"), 2, median)
-Ef3 <- exp(Ef3 - mean(Ef3) + mean(log(birthdays$crashes_relative100)))
-Ef4 <- apply(subset(draws8, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef3 <- exp(Ef3 - mean(Ef3) + mean(log(crash_data$crashes_relative100)))
+Ef4 <- apply(subset(draws8, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4) * 100
-Efloats <- apply(subset(draws8, variable = "beta_f5"), 2, median) * sd(log(birthdays$crashes_relative100))
+Efloats <- apply(subset(draws8, variable = "beta_f5"), 2, median) * sd(log(crash_data$crashes_relative100))
 Efloats <- exp(Efloats) * 100
 floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
 Ef4float <- Ef4
 Ef4float[floats1988] <- Ef4float[floats1988] * Efloats[c(1, 2, 2, 3, 3)] / 100
-pf   <- make_pf(birthdays, Ef, fit_geom = "point")
-pf1  <- make_pf1(birthdays, Ef1)
-pf2  <- make_pf2(birthdays, Ef2)
-pf3b <- make_pf3b(birthdays, Ef3, Ef1_vec = Ef1, weekday_labels = TRUE)
-f13  <- birthdays |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
+pf   <- make_pf(crash_data, Ef, fit_geom = "point")
+pf1  <- make_pf1(crash_data, Ef1)
+pf2  <- make_pf2(crash_data, Ef2)
+pf3b <- make_pf3b(crash_data, Ef3, Ef1_vec = Ef1, weekday_labels = TRUE)
+f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
 pf2b <- make_pf2b(Ef4float, f13, holidays = "floating")
 compose_6panel(pf, pf1, pf2, pf3b, pf2b)
 
@@ -1672,25 +1590,25 @@ summarise_draws(subset(draws8, variable = c("beta_f3"))) |>
 draws8 <- as_draws_matrix(draws8)
 Ef <- exp(apply(subset(draws8, variable = "f"), 2, median))
 Ef1 <- apply(subset(draws8, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(birthdays$crashes_relative100)))
+Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
 Ef2 <- apply(subset(draws8, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(birthdays$crashes_relative100)))
+Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
 Ef_day_of_week <- apply(subset(draws8, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(birthdays$crashes_relative100)))
+Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
 Ef3 <- apply(subset(draws8, variable = "f3"), 2, median)
-Ef3 <- exp(Ef3 - mean(Ef3) + mean(log(birthdays$crashes_relative100)))
-Ef4 <- apply(subset(draws8, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef3 <- exp(Ef3 - mean(Ef3) + mean(log(crash_data$crashes_relative100)))
+Ef4 <- apply(subset(draws8, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4) * 100
-Efloats <- apply(subset(draws8, variable = "beta_f5"), 2, median) * sd(log(birthdays$crashes_relative100))
+Efloats <- apply(subset(draws8, variable = "beta_f5"), 2, median) * sd(log(crash_data$crashes_relative100))
 Efloats <- exp(Efloats) * 100
 floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
 Ef4float <- Ef4
 Ef4float[floats1988] <- Ef4float[floats1988] * Efloats[c(1, 2, 2, 3, 3)] / 100
-pf   <- make_pf(birthdays, Ef, fit_geom = "point")
-pf1  <- make_pf1(birthdays, Ef1)
-pf2  <- make_pf2(birthdays, Ef2)
-pf3b <- make_pf3b(birthdays, Ef3, Ef1_vec = Ef1, weekday_labels = TRUE)
-f13  <- birthdays |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
+pf   <- make_pf(crash_data, Ef, fit_geom = "point")
+pf1  <- make_pf1(crash_data, Ef1)
+pf2  <- make_pf2(crash_data, Ef2)
+pf3b <- make_pf3b(crash_data, Ef3, Ef1_vec = Ef1, weekday_labels = TRUE)
+f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
 pf2b <- make_pf2b(Ef4float, f13, holidays = "floating")
 compose_6panel(pf, pf1, pf2, pf3b, pf2b)
 
@@ -1712,7 +1630,7 @@ make_pth_vs_fit(sm, sp)
 #'
 #' ## Model 8+t_nu: day of year effect with Student's t prior
 #' 
-#' Compile Stan model 8 + t_nu [gpbf8tnu.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/birthdays/gpbf8tnu.stan)
+#' Compile Stan model 8 + t_nu [gpbf8tnu.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf8tnu.stan)
 #| label: model8tnu
 #| results: hide
 model8tnu <- cmdstan_model(stan_file = root("crashes", "gpbf8tnu.stan"),
@@ -1769,25 +1687,25 @@ summarise_draws(subset(draws8tnu, variable = c("intercept", "sigma_", "lengthsca
 draws8 <- as_draws_matrix(draws8tnu)
 Ef <- exp(apply(subset(draws8, variable = "f"), 2, median))
 Ef1 <- apply(subset(draws8, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(birthdays$crashes_relative100)))
+Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
 Ef2 <- apply(subset(draws8, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(birthdays$crashes_relative100)))
+Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
 Ef_day_of_week <- apply(subset(draws8, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(birthdays$crashes_relative100)))
+Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
 Ef3 <- apply(subset(draws8, variable = "f3"), 2, median)
-Ef3 <- exp(Ef3 - mean(Ef3) + mean(log(birthdays$crashes_relative100)))
-Ef4 <- apply(subset(draws8, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef3 <- exp(Ef3 - mean(Ef3) + mean(log(crash_data$crashes_relative100)))
+Ef4 <- apply(subset(draws8, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4) * 100
-Efloats <- apply(subset(draws8, variable = "beta_f5"), 2, median) * sd(log(birthdays$crashes_relative100))
+Efloats <- apply(subset(draws8, variable = "beta_f5"), 2, median) * sd(log(crash_data$crashes_relative100))
 Efloats <- exp(Efloats) * 100
 floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
 Ef4float <- Ef4
 Ef4float[floats1988] <- Ef4float[floats1988] * Efloats[c(1, 2, 2, 3, 3)] / 100
-pf   <- make_pf(birthdays, Ef, fit_geom = "point")
-pf1  <- make_pf1(birthdays, Ef1)
-pf2  <- make_pf2(birthdays, Ef2)
-pf3b <- make_pf3b(birthdays, Ef3, Ef1_vec = Ef1, weekday_labels = TRUE)
-f13  <- birthdays |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
+pf   <- make_pf(crash_data, Ef, fit_geom = "point")
+pf1  <- make_pf1(crash_data, Ef1)
+pf2  <- make_pf2(crash_data, Ef2)
+pf3b <- make_pf3b(crash_data, Ef3, Ef1_vec = Ef1, weekday_labels = TRUE)
+f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
 pf2b <- make_pf2b(Ef4float, f13, holidays = "floating")
 compose_6panel(pf, pf1, pf2, pf3b, pf2b)
 
@@ -1851,7 +1769,7 @@ make_pth_vs_fit(sm, sp)
 #' non-centered to centered parameterization by removing the multiplier
 #' from one of the parameter declarations).
 #'
-#' Compile Stan model 8 + RHS [gpbf8rhs.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/birthdays/gpbf8rhs.stan)
+#' Compile Stan model 8 + RHS [gpbf8rhs.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf8rhs.stan)
 #| label: model8rhs
 #| results: hide
 model8rhs <- cmdstan_model(stan_file = root("crashes", "gpbf8rhs.stan"),
@@ -1907,25 +1825,25 @@ summarise_draws(subset(draws8rhs, variable = c("sigma_", "lengthscale_", "sigma"
 draws8 <- as_draws_matrix(draws8rhs)
 Ef <- exp(apply(subset(draws8, variable = "f"), 2, median))
 Ef1 <- apply(subset(draws8, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(birthdays$crashes_relative100)))
+Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
 Ef2 <- apply(subset(draws8, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(birthdays$crashes_relative100)))
+Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
 Ef_day_of_week <- apply(subset(draws8, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(birthdays$crashes_relative100)))
+Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
 Ef3 <- apply(subset(draws8, variable = "f3"), 2, median)
-Ef3 <- exp(Ef3 - mean(Ef3) + mean(log(birthdays$crashes_relative100)))
-Ef4 <- apply(subset(draws8, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef3 <- exp(Ef3 - mean(Ef3) + mean(log(crash_data$crashes_relative100)))
+Ef4 <- apply(subset(draws8, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4) * 100
-Efloats <- apply(subset(draws8, variable = "beta_f5"), 2, median) * sd(log(birthdays$crashes_relative100))
+Efloats <- apply(subset(draws8, variable = "beta_f5"), 2, median) * sd(log(crash_data$crashes_relative100))
 Efloats <- exp(Efloats) * 100
 floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
 Ef4float <- Ef4
 Ef4float[floats1988] <- Ef4float[floats1988] * Efloats[c(1, 2, 2, 3, 3)] / 100
-pf   <- make_pf(birthdays, Ef, fit_geom = "point")
-pf1  <- make_pf1(birthdays, Ef1)
-pf2  <- make_pf2(birthdays, Ef2)
-pf3b <- make_pf3b(birthdays, Ef3, Ef1_vec = Ef1, weekday_labels = TRUE)
-f13  <- birthdays |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
+pf   <- make_pf(crash_data, Ef, fit_geom = "point")
+pf1  <- make_pf1(crash_data, Ef1)
+pf2  <- make_pf2(crash_data, Ef2)
+pf3b <- make_pf3b(crash_data, Ef3, Ef1_vec = Ef1, weekday_labels = TRUE)
+f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
 pf2b <- make_pf2b(Ef4float, f13, holidays = "floating")
 compose_6panel(pf, pf1, pf2, pf3b, pf2b)
 
@@ -2003,7 +1921,7 @@ loo_compare(list(`Model 1` = loo1, `Model 2` = loo2, `Model 3` = loo3, `Model 4`
 #| fig-height: 7
 draws8 <- as_draws_matrix(draws8rhs)
 Ef <- exp(apply(subset(draws8, variable = "f"), 2, median))
-birthdays |>
+crash_data |>
   mutate(Ef = Ef) |>
   ggplot(aes(x = date, y = log(crashes_relative100 / Ef))) +
   geom_point(color = col_data) +
@@ -2024,7 +1942,7 @@ draws8 <- as_draws_matrix(draws8tnu)
 f <- exp(subset(draws8, variable = "f"))
 loo8tnu <- fit8tnu$loo(save_psis = TRUE)
 Efloo <- E_loo(f, psis_object = loo8tnu$psis_object)$value
-LOOR2 <- 1 - var(log(birthdays$crashes_relative100 / Efloo)) / var(log(birthdays$crashes_relative100))
+LOOR2 <- 1 - var(log(crash_data$crashes_relative100 / Efloo)) / var(log(crash_data$crashes_relative100))
 data.frame(Model = "Model 8 Student's t", `LOO-R2` = LOOR2) |>
   tt()
 #' As it seems we could still improve by adding more structure and
@@ -2192,26 +2110,26 @@ mytoc()
 #| fig-width: 8
 #| fig-height: 3
 draws8tnur <- as_draws_rvars(draws8tnu)
-Ef4r <- exp(draws8tnur$beta_f4*sd(log(birthdays$crashes_relative100)))
-Efloatsr <- exp(draws8tnur$beta_f5*sd(log(birthdays$crashes_relative100)))
+Ef4r <- exp(draws8tnur$beta_f4*sd(log(crash_data$crashes_relative100)))
+Efloatsr <- exp(draws8tnur$beta_f5*sd(log(crash_data$crashes_relative100)))
 floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
 Ef4floatr <- Ef4r
 Ef4floatr[floats1988] <- Ef4floatr[floats1988] * Efloatsr[c(1, 2, 2, 3, 3)]
 draws8tnu <- as_draws_matrix(draws8tnu)
-Ef4 <- apply(subset(draws8tnu, variable = "beta_f4"), 2, median) * sd(log(birthdays$crashes_relative100))
+Ef4 <- apply(subset(draws8tnu, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4)
-Efloats <- apply(subset(draws8tnu, variable = "beta_f5"), 2, median) * sd(log(birthdays$crashes_relative100))
+Efloats <- apply(subset(draws8tnu, variable = "beta_f5"), 2, median) * sd(log(crash_data$crashes_relative100))
 Efloats <- exp(Efloats)
 floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
 Ef4float <- Ef4
 Ef4float[floats1988] <- Ef4float[floats1988] * Efloats[c(1, 2, 2, 3, 3)]
-f13  <- birthdays |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
+f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
 pf2c <- make_pf2c(Ef4float, Ef4floatr, f13, holidays = "floating")
 pf2c
 
 
 #| echo: false
-f13r <- birthdays |>
+f13r <- crash_data |>
   filter(year == 2016) |>
   select(day, date) |>
   mutate(ydist = Ef4floatr) |>

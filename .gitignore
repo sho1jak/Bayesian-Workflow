@@ -167,3 +167,10 @@ Bayesian_Workflow_book_gray.pdf
 # crashes project
 data-raw/
 stan_output/
+
+# compiled Stan programs and R fits
+crashes/gpbf*
+!crashes/gpbf*.stan
+*.hpp
+*.rds
+.DS_Store
