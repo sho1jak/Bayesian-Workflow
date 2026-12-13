@@ -521,9 +521,8 @@ compose_3panel(pf, pf1, pf2)
 
 #This covid shift is an issue in the model. Further, it is something
 #that the birthday model optimizations is not going to fix. 
-
-#for now, we are going to get through some of the more preliminary iterations,
-#but know this problem is noted, and will be eventually touched upon.
+#This is sort of just a model limitation to be further discussed
+#in the paper
 
 
 #Other than that, the seasonal component has a reasonable fit.
@@ -630,11 +629,10 @@ pf2 <- make_pf2(crash_data, Ef2, date_breaks = "2 month")
 pf3 <- make_pf3(crash_data, Ef_day_of_week)
 compose_4panel(pf, pf1, pf2, pf3)
 
-#'Test: switch JF2 to larger values and see if it improves the yearly trend graph
+#'Test: switch JF2 and/or MF1 to larger values and see if it improves the yearly trend graph
 #didnt work. 
 
-#so, we are going to mess with how the fitted curve for f2
-#is plotted.
+#we are going to live with this as a model limitation
  
 #' ## Model 4: long term smooth + seasonal + weekday with increasing magnitude
 #'
