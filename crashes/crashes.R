@@ -421,36 +421,16 @@ make_pth_vs_fit(sm, sp)
 #' 
 #' The model 2 adds yearly seasonal trend using GP with periodic
 #' covariance function.
-#' $$
-#' \begin{aligned}
-#' f & = \mathrm{intercept} + f_1 + f_2 \\
-#' \mathrm{intercept} & \sim \mathrm{normal}(0,1)\\
-#' f_1 & \sim \mathrm{GP}(0,K_1)\\
-#' f_2 & \sim \mathrm{GP}(0,K_2)
-#' \end{aligned}
+#' 
 #' $$
 #' where the first GP uses the exponentiated quadratic covariance
 #' function, and the second one a periodic covariance function. Most
 #' years have 365 calendar days and every four years (during the data
 #' range) there are 366 days, and thus we simplify and use period of
-#' 365.25 for the periodic component,
-#'
-#' The first version of model 2 with the added periodic component
-#' following Riutort-Mayol:2023:HSGP turned out be very slow. With
-#' the default MCMC options the inference would have taken hours, but
-#' with the short chains it was possible to infer that something has
-#' to be wrong. The model output was sensible, but diagnostics
-#' indicated very slow mixing. By more careful examination of the
-#' model it turned out that the periodic component was including
-#' another intercept term and with two intercept terms their sum was
-#' well informed by the data, but individually they were not well
-#' informed and thus the posteriors were wide, which lead to very slow
-#' mixing. This bad model is not shown here, but the optimization,
-#' short MCMC chains and sampling diagnostic tools were crucial for
-#' fast experimentation and solving the problem.
+#' 365.25 for the periodic component (one leap year every four years).
 #' 
-#' Compile Stan model 2 (the fixed version) [gpbf2.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf2.stan)
-#| label: model2
+#' 
+#' Compile Stan model 2
 #| results: hide
 model2 <- cmdstan_model(stan_file = root("crashes", "gpbf2.stan"),
                         include_paths = root("crashes"))
@@ -463,23 +443,18 @@ standata2 <- list(x = crash_data$id,
                   M_f1 = 20,
                   J_f2 = 20)
 
-#' Pathfinder is faster than sampling (although this result can be
-#' useful in a quick workflow, the result should not be used as the
-#' final result).
+#More pathfinder
 #| label: pth2
 #| cache: true
 tic('Sampling from Pathfinder approximation of model 2 posterior')
 pth2 <- model2$pathfinder(data = standata2, init = 0.1,
                           num_paths = 10, single_path_draws = 40, draws = 400,
                           history_size = 50, max_lbfgs_iters = 100,
-                          refresh = 0)
+                          refresh = 0, psis_resample = FALSE)
 #'
 #| cache: true
 mytoc()
-
-#' Pareto-$\hat{k}$ is even higher, but the Pathfinder draws are
-#' likely to be useful for quick analysis and initialization of MCMC
-#' sampling.
+#high pareto k value again, but we persevere
 #'
 #' Check whether parameters have reasonable values
 pdraws2 <- pth2$draws()
@@ -501,14 +476,18 @@ pf  <- make_pf(crash_data, Ef) + layers_hline100
 pf1 <- make_pf1(crash_data, Ef1)
 pf2 <- make_pf2(crash_data, Ef2)
 compose_3panel(pf, pf1, pf2)
+#bottom left graph shows the slow trend across years
+#bottom right gives a month-month look (yearly component). It's lowest in Jan-April, and higher from
+#May-December, and further spikes at the end of December before plumeting back down.
+#it still doesn't hit the special days perfectly (ex, we can see with Christmas day)
+#but that is to be tackled later.
+#Top graph is slow trend + yearly component. 
 
 #' Even Pareto-$\hat{k}$ indicated that Pathfinder approximation was
 #' not good enough to be reliably adjusted using importance sampling,
 #' the draws produce sensible model predictions.
 #' 
-#' Sample short chains using the Pathfinder result as initial values
-#' (although the result from short chains can be useful in a quick
-#' workflow, the result should not be used as the final result).
+#' Sample short chains using the Pathfinder result as initial values:
 #| label: fit2
 #| results: hide
 #| cache: true
@@ -519,12 +498,7 @@ fit2 <- model2$sample(data = standata2, iter_warmup = 100, iter_sampling = 100,
 #'
 #| cache: true
 mytoc()
-
-#' While Pathfinder took about 12s, sampling with short chains is
-#' taking over 70s, and we see a clear benefit in being able to obtain
-#' approximate Pathfinder results faster.
-#' 
-
+#
 #' Check whether parameters have reasonable values
 draws2 <- fit2$draws()
 summarise_draws(subset(draws2, variable = c("sigma_", "lengthscale_", "sigma"), regex = TRUE)) |>
@@ -542,8 +516,17 @@ pf  <- make_pf(crash_data, Ef) + layers_hline100
 pf1 <- make_pf1(crash_data, Ef1)
 pf2 <- make_pf2(crash_data, Ef2)
 compose_3panel(pf, pf1, pf2)
+#so, our yearly trend curve is low. a little too low, even. this is likely
+#due to the covid average shifting everything in such a way.
 
-#' Seasonal component has reasonable fit to the data.
+#This covid shift is an issue in the model. Further, it is something
+#that the birthday model optimizations is not going to fix. 
+
+#for now, we are going to get through some of the more preliminary iterations,
+#but know this problem is noted, and will be eventually touched upon.
+
+
+#Other than that, the seasonal component has a reasonable fit.
 #' 
 
 #' Compare the mean and sd of parameters from Pathfinder and MCMC.
@@ -552,24 +535,27 @@ variables <- names(model2$variables()$parameters)
 sp <- summarise_draws(subset(pdraws2, variable = variables))
 sm <- summarise_draws(subset(draws2, variable = variables))
 make_pth_vs_fit(sm, sp)
+#The chart shows pathfinder is having troubles to properly approximate the posterior for
+#some parameters. There was a similar issue from the check in model 1b, but there are some
+#more notable discrepencies here, such has how far some betaf1 coefficients are from the
+#diagonal, and how much some betaf2 coefficients differ. 
+
+#Since our MCMC diagnostics were good, I am not going to look to redo Model 2. We will look more at
+#using MCMC for posterior summaries.
+
+#going forward, I am keeping the pathfinder runs itself, but removing
+#the pathfinder diagnostics tests
+#since our MAD values keep returning as one, we cannot rely on it's
+#uncertainty estimates
+
 
 #' ## Model 3: Slow trend + yearly seasonal trend + day of week
 #'
 #' Based on the quick plotting of the data above, day of week has a
-#' clear effect and there are less babies born on Saturday and
-#' Sunday. This can be taken into account with simple additive
+#' clear effect This can be taken into account with simple additive
 #' coefficients. We fix the effect of Monday to 0 and have additional
 #' coefficients for other weekdays.
-#' $$
-#' \begin{aligned}
-#' f & = \mathrm{intercept} + f_1 + f_2 + \beta_{\text{day of week}} \\
-#' \mathrm{intercept} & \sim \mathrm{normal}(0,1)\\
-#' f_1 & \sim \mathrm{GP}(0,K_1)\\
-#' f_2 & \sim \mathrm{GP}(0,K_2)\\
-#' \beta_{\text{day of week}} & = 0 \quad \text{if day of week is Monday}\\
-#' \beta_{\text{day of week}} & \sim \mathrm{normal}(0,1) \quad \text{if day of week is not Monday}
-#' \end{aligned}
-#' $$
+#' 
 #' 
 #' Compile Stan model 3 [gpbf3.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf3.stan)
 #| label: model3
@@ -586,9 +572,7 @@ standata3 <- list(x = crash_data$id,
                   J_f2 = 20,  # number of basis functions for periodic f2
                   day_of_week = crash_data$day_of_week)
 
-#' Pathfinder is faster than sampling (although this result can be
-#' useful in a quick workflow, the result should not be used as the
-#' final result).
+#' Pathfinder:
 #| label: pth3
 #| cache: true
 tic('Sampling from Pathfinder approximation of model 3 posterior')
@@ -597,40 +581,16 @@ pth3 <- model3$pathfinder(data = standata3, init = 0.1,
                           history_size = 50, max_lbfgs_iters = 100, 
                           refresh = 0)
 #'
+#
 #| cache: true
 mytoc()
-
-#' Pareto-$\hat{k}$ is even higher, but the Pathfinder draws are
-#' likely to be useful for quick analysis and initialization of MCMC
-#' sampling.
-#'
-#' Check whether parameters have reasonable values
-pdraws3 <- pth3$draws()
-summarise_draws(subset(pdraws3, variable = c("lp__")), n_distinct) |>
-  tt()
-summarise_draws(subset(pdraws3, variable = c("sigma_", "lengthscale_", "sigma", "beta_f3"), regex = TRUE),
-                default_summary_measures()) |>
-  tt()
-
-#' Compare the model to the data
-#| label: fig-crashes-pth3-vs-data
-draws3 <- as_draws_matrix(pdraws3)
-Ef <- exp(apply(subset(draws3, variable = "f"), 2, median))
-Ef1 <- apply(subset(draws3, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
-Ef2 <- apply(subset(draws3, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
-Ef_day_of_week <- apply(subset(draws3, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
-pf  <- make_pf(crash_data, Ef)
-pf1 <- make_pf1(crash_data, Ef1)
-pf2 <- make_pf2(crash_data, Ef2)
-pf3 <- make_pf3(crash_data, Ef_day_of_week)
-compose_4panel(pf, pf1, pf2, pf3)
-
+#we keep the pathfinder initialization, as the MCMC block uses
+#pth3 to initialize
+#
 #' Sample short chains using the Pathfinder result as initial values
 #' (although the result from short chains can be useful in a quick
-#' workflow, the result should not be used as the final result).
+#' workflow, the result should not be used as the final result)
+#' THIS IS THE MCMC BLOCK FOR COMPARISON. THIS ONE IS GOOD..
 #| label: fit3
 #| results: hide
 #| cache: true
@@ -643,13 +603,18 @@ fit3 <- model3$sample(data = standata3, iter_warmup = 100, iter_sampling = 100,
 mytoc()
 
 #' Check whether parameters have reasonable values
+#' #KEEP
 draws3 <- fit3$draws()
 summarise_draws(subset(draws3, variable = c("sigma_", "lengthscale_", "sigma"), regex = TRUE)) |>
   tt()
 summarise_draws(subset(draws3, variable = c("beta_f3"))) |>
   tt()
-
+#this is looking well: we can see obvious DOW effects
+#diagnostics: rhat=1 for all is great. ESS bulk/tail are looking good,
+#SD is reasonable
+#
 #' Compare the model to the data
+#' #KEEP
 #| label: fig-crashes-fit3-vs-data
 draws3 <- as_draws_matrix(draws3)
 Ef <- exp(apply(subset(draws3, variable = "f"), 2, median))
@@ -665,15 +630,11 @@ pf2 <- make_pf2(crash_data, Ef2, date_breaks = "2 month")
 pf3 <- make_pf3(crash_data, Ef_day_of_week)
 compose_4panel(pf, pf1, pf2, pf3)
 
-#' Weekday effects are easy to estimate as there are about thousand
-#' observations per weekday.
-#' 
-#' Compare the mean and sd of parameters from Pathfinder and MCMC.
-#| label: fig-crashes-pth3-vs-fit3
-variables <- names(model3$variables()$parameters)
-sp <- summarise_draws(subset(pdraws3, variable = variables))
-sm <- summarise_draws(subset(draws3, variable = variables))
-make_pth_vs_fit(sm, sp)
+#'Test: switch JF2 to larger values and see if it improves the yearly trend graph
+#didnt work. 
+
+#so, we are going to mess with how the fitted curve for f2
+#is plotted.
  
 #' ## Model 4: long term smooth + seasonal + weekday with increasing magnitude
 #'
