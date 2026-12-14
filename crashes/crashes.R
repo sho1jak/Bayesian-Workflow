@@ -116,7 +116,7 @@ crash_data |>
   geom_point(color = col_data, size = 4) +
   layers_hline100 +
   layers_scale_weekday +
-  labs(x = "Day of week", y = "Relative crashes per day of week")w
+  labs(x = "Day of week", y = "Relative crashes per day of week")
 
 
 #' # Previous analyses
