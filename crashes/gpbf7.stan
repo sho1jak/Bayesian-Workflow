@@ -7,9 +7,9 @@ data {
   vector[N] y;         // target variable
   array[N] int day_of_week;  // 
   array[N] int day_of_year;  // 
-  array[20] int memorial_days;
-  array[40] int labor_days;
-  array[40] int thanksgiving_days;
+  array[10] int memorial_days;
+  array[22] int labor_days;
+  array[22] int thanksgiving_days;
         
   real<lower=0> c_f1;  // factor c to determine the boundary value L
   int<lower=1> M_f1;   // number of basis functions for smooth function
@@ -36,7 +36,7 @@ parameters {
   vector[M_f1] beta_f1;         // the basis functions coefficients for f1
   vector[2*J_f2] beta_f2;       // the basis functions coefficients for f2
   vector[6] beta_f3;            // day of week effect
-  vector[366] beta_f4;          // day of year effect
+  vector[366] beta_f4_raw;      // raw day of year effects
   vector[3] beta_f5;            // floating special days effects
   real<lower=0> lengthscale_f1; //
   real<lower=0> lengthscale_f2; //
@@ -44,6 +44,9 @@ parameters {
   real<lower=0> sigma_f2;       // scale of f2
   real<lower=0> sigma_f4;       // scale of day of year effect
   real<lower=0> sigma;          // residual scale
+}
+transformed parameters {
+  vector[366] beta_f4 = sigma_f4 * beta_f4_raw;
 }
 model {
   // spectral densities for f1 and f2
@@ -61,7 +64,7 @@ model {
   beta_f1 ~ normal(0, 1);
   beta_f2 ~ normal(0, 1);
   beta_f3 ~ normal(0, 1);
-  beta_f4 ~ normal(0, sigma_f4);
+  beta_f4_raw ~ std_normal();
   beta_f5 ~ normal(0, 1);
   lengthscale_f1 ~ lognormal(log(700/xsd), 1);
   lengthscale_f2 ~ normal(0, .1);

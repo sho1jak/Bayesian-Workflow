@@ -809,10 +809,7 @@ tic('MCMC sampling from model 6 posterior with Pathfinder initialization')
 fit6 <- model6$sample(data = standata6, iter_warmup = 500, iter_sampling = 1000,
                       chains = 4, parallel_chains = 4,
                       init = pth6)
-#'
-
-mytoc()
-
+#
 #' Check whether parameters have reasonable values
 draws6 <- fit6$draws()
 summarise_draws(subset(draws6, variable = c("sigma_", "lengthscale_", "sigma"), regex = TRUE)) |>
@@ -882,21 +879,15 @@ f13r <- crash_data |>
 
 #' ## Model 7: long term smooth + seasonal + weekday + day of year normal + floating special days
 #'
-#' We can see in the model 6 results that day of year effects have
-#' some dips in the relative number of crashes that are spread over a
-#' week. From previous analyse we know these correspond to holidays
-#' that are not on a specific day of year, but are for example on the
-#' last Monday of May. We call these floating special days and include
-#' Memorial day (last Monday of May), Labor day (first Monday of
-#' September, and we include also the following Tuesday), and
-#' Thanksgiving (fourth Thursday of November, and we include also the
-#' following Friday).
+#'We now look to add in the floating holidays that don't necessarily happen on the same day
+#'per year. Ex, memorial day, labopr day, etc.
 #'
-#' Compile Stan model 7 [gpbf7.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf7.stan)
+#' Compile Stan model 7
 #| label: model7
 #| results: hide
-model7 <- cmdstan_model(stan_file = root("crashes", "gpbf7.stan"),
-                        include_paths = root("crashes"))
+model7 <- cmdstan_model(stan_file = root("crashes", "gpbf7_noncentered.stan"),
+                        include_paths = root("crashes"),
+                        force_recompile = TRUE)
 
 #' Floating special days
 # Memorial day
@@ -921,83 +912,25 @@ standata7 <- list(x = crash_data$id,
                   labor_days = labor_days,
                   thanksgiving_days = thanksgiving_days)
 
-#' Pathfinder is faster than sampling (although this result can be
-#' useful in a quick workflow, the result should not be used as the
-#' final result).
+#' Pathfinder setup for chains:
 #| label: pth7
-#| cache: true
-tic('Sampling from Pathfinder approximation of model 7 posterior')
-pth7 <- model7$pathfinder(data = standata7, init = 0.1,
-                          num_paths = 10, single_path_draws = 40, draws = 400,
-                          history_size = 50, max_lbfgs_iters = 100,
-                          refresh = 0)
-#| cache: true
-mytoc()
-
-#' Check whether parameters have reasonable values
-pdraws7 <- pth7$draws()
-summarise_draws(subset(pdraws7, variable = c("lp__")), n_distinct) |>
-  tt()
-summarise_draws(subset(pdraws7, variable = c("sigma_", "lengthscale_", "sigma"), regex = TRUE),
-                default_summary_measures()) |>
-  tt()
-summarise_draws(subset(pdraws7, variable = c("beta_f3")),
-                default_summary_measures()) |>
-  tt()
-
-#' Again we get only one or couple distinct draws (depending on luck).
-#' 
-#' Compare the model to the data
-#| label: fig-crashes-pth7-vs-data
-#| fig-width: 8
-#| fig-height: 7
-draws7 <- as_draws_matrix(pdraws7)
-Ef <- exp(apply(subset(draws7, variable = "f"), 2, median))
-Ef1 <- apply(subset(draws7, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
-Ef2 <- apply(subset(draws7, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
-Ef_day_of_week <- apply(subset(draws7, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
-Ef4 <- apply(subset(draws7, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
-Ef4 <- exp(Ef4) * 100
-Efloats <- apply(subset(draws7, variable = "beta_f5"), 2, median) * sd(log(crash_data$crashes_relative100))
-Efloats <- exp(Efloats) * 100
-floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
-Ef4float <- Ef4
-Ef4float[floats1988] <- Ef4float[floats1988] * Efloats[c(1, 2, 2, 3, 3)] / 100
-pf   <- make_pf(crash_data, Ef)
-pf1  <- make_pf1(crash_data, Ef1)
-pf2  <- make_pf2(crash_data, Ef2)
-pf3  <- make_pf3(crash_data, Ef_day_of_week)
-f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
-pf2b <- make_pf2b(Ef4float, f13, holidays = "floating")
-compose_6panel(pf, pf1, pf2, pf3, pf2b)
-
-#' Turn of the PSIS resampling in Stan to get distinct draws for initialization.
-#| label: pth7_noresample
-#| cache: true
 tic('Sampling from Pathfinder approximation of model 7 posterior')
 pth7 <- model7$pathfinder(data = standata7, init = 0.1,
                           num_paths = 10, single_path_draws = 40, draws = 400,
                           history_size = 50, max_lbfgs_iters = 100,
                           refresh = 0, psis_resample = FALSE)
 #'
-#| cache: true
 mytoc()
-
-#' Sample short chains using the Pathfinder result as initial values
-#' (although the result from short chains can be useful in a quick
-#' workflow, the result should not be used as the final result).
+#' 
 #| label: fit7
 #| results: hide
-#| cache: true
+
 tic('MCMC sampling from model 7 posterior with Pathfinder initialization')
-fit7 <- model7$sample(data = standata7, iter_warmup = 100, iter_sampling = 100,
+fit7 <- model7$sample(data = standata7, iter_warmup = 500, iter_sampling = 1000,
                       chains = 4, parallel_chains = 4,
                       init = pth7)
 #'
-#| cache: true
+
 mytoc()
 
 #' Check whether parameters have reasonable values
@@ -1034,17 +967,15 @@ f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef
 pf2b <- make_pf2b(Ef4float, f13, holidays = "floating")
 compose_6panel(pf, pf1, pf2, pf3, pf2b)
 
-#' The day of year and floating special day effects are shown for year
-#' 1988 (which is also a leap year) and the results seem reasonable.
-#' 
+#the weekday convergance is still good!
+#the floating holiday match is also well compared to the data (for example,
+#the memorial day decrease from the raw data is -27%. In the model, it is about -28%)
+#
+#one issue to note: Labor day monday and tuesday currently7 share a single coefficient, but in the data
+#they go in different directions. it doesn't effect much of the overall fit, so for now this is just stuck as
+#a limitation
 
-#' Compare the mean and sd of parameters from Pathfinder and MCMC. In this case,
-#' we are using the non-resampled Pathfinder draws.
-#| label: fig-crashes-pth7-vs-fit7
-variables <- names(model7$variables()$parameters)
-sp <- summarise_draws(subset(pth7$draws(), variable = variables))
-sm <- summarise_draws(subset(draws7, variable = variables))
-make_pth_vs_fit(sm, sp)
+#' 
 
 #' The following plot shows the day of year effect with 90% posterior intervals.
 #| label: fig-crashes-fit7-day-of-year
@@ -1074,13 +1005,14 @@ f13r <- crash_data |>
   select(day, date) |>
   mutate(ydist = Ef4floatr) |>
   filter(day == 13)
-#' In this plot, it seems like almost all 13th days have fewer
-#' crashes. If we look at the mean effect over all 13th days, the probability
-#' that the relative number of crashes is less than 1 is
-#' `r round(mean(rvar_mean(f13r$ydist)<1), 3)*100`%, although
-#' with a small estimated effect of
-#' `r round(mean(1-rvar_mean(f13r$ydist)),3)*100`% fewer crashes.
-#'
+#' In this plot, we see how much each calendar day moves crashes up or down, using 2016 as a template.
+#' it has special notes for the 13th of each month, which was notable for birthdays, but less for car crashes.
+#' I leave it in anyways because why not.
+#' 
+#' Memorial day and Thanksgiving are looking good with the raw data!
+#' There are some issues with Christmas and July 4, due to the prior shrinking them a lot.
+#' This will lead us into model 8!
+
 
 #' ## Model 8: long term smooth + seasonal + weekday with time dependent magnitude + day of year + special
 #'
@@ -1193,7 +1125,7 @@ mytoc()
 #| results: hide
 #| cache: true
 tic('MCMC sampling from model 8 posterior with Pathfinder initialization')
-fit8 <- model8$sample(data = standata8, iter_warmup = 100, iter_sampling = 100,
+fit8 <- model8$sample(data = standata8, iter_warmup = 500, iter_sampling = 1000,
                       chains = 4, parallel_chains = 4,
                       init = pth8, refresh = 10)
 #'

@@ -7,9 +7,9 @@ data {
   vector[N] y;         // target variable
   array[N] int day_of_week;  // 
   array[N] int day_of_year;  // 
-  array[20] int memorial_days;
-  array[40] int labor_days;
-  array[40] int thanksgiving_days;
+  array[10] int memorial_days;
+  array[22] int labor_days;
+  array[22] int thanksgiving_days;
         
   real<lower=0> c_f1;  // factor c to determine the boundary value L
   int<lower=1> M_f1;   // number of basis functions for smooth function
