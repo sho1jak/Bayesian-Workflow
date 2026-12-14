@@ -6,30 +6,14 @@
 # for a time-series decomposition for crash_data
 # in the text "Bayesian Workflow" written by Andrew Gelman,
 # Aki Vehtari and Richard McElreath. 
-
-
-#-----------not mine from here down
-#' date-format: iso
-#' format:
-#'   html:
-#'     number-sections: true
-#'     code-copy: true
-#'     code-download: true
-#'     code-tools: true
-#' bibliography: ../casestudies.bib
-#WHATEVER THAT M,EANS 
-#'
 #
-#' We analyse the relative number of crashes per day in USA 1969--1988
+#' We analyse the relative number of crashes per day in NYC
 #' using Gaussian process time series model with several model
 #' components that can explain the long term, seasonal, weekly, day of
 #' year, and special floating day variation. We use Hilbert space
-#' Gaussian process approximation [@Riutort-Mayol:2023:HSGP] to speed
-#' up the computation.
+#' Gaussian process approximation to speed up the computation.
 #'
-#' We also illustrate the use Pathfinder algorithm
-#' [@Zhang+etal:2022:pathfinder] to quickly check that model code
-#' produces something reasonable and to initialize MCMC sampling.
+#' We also illustrate the use Pathfinder algorithm to initialize MCMC sampling.
 #'
 #' Stan model codes are available in [the corresponding git repo](https://github.com/avehtari/Bayesian-Workflow/tree/master/crash_data).
 #'
@@ -111,7 +95,6 @@ crash_data |>
   labs(x = "Date", y = "Relative crashes per day")
 
 #' ## Plot mean per day of year
-#'
 #' 
 #| label: fig-crashes-per-day-of-year
 crash_data |>
@@ -124,7 +107,6 @@ crash_data |>
   labs(x = "Day of year", y = "Relative crashes per day of year")
 
 #' ## Plot mean per day of week
-#' 
 #'
 #| label: fig-crashes-per-day-of-week
 crash_data |>
@@ -134,10 +116,7 @@ crash_data |>
   geom_point(color = col_data, size = 4) +
   layers_hline100 +
   layers_scale_weekday +
-  labs(x = "Day of week", y = "Relative crashes per day of week")
-
-
-
+  labs(x = "Day of week", y = "Relative crashes per day of week")w
 
 
 #' # Previous analyses
@@ -148,7 +127,7 @@ crash_data |>
 #' awesome
 #' 
 #' the slow trend works for most of the series, but is bad
-#' for the march-june 202 covid flop
+#' for the march-june 2020 covid flop
 #' 
 #' Nonetheless, for now we still run the slow trend to work on
 #' building our model
@@ -159,15 +138,7 @@ crash_data |>
 #'
 #' The model 1 is just the slow trend over the years using Hilbert
 #' space basis function approximated Gaussian process
-#' $$
-#' \begin{aligned}
-#' f & = \mathrm{intercept} + f_1\\
-#' \mathrm{intercept} & \sim \mathrm{normal}(0,1)\\
-#' f_1 & \sim \mathrm{GP}(0,K_1)
-#' \end{aligned}
-#' $$
 #' where GP has exponentiated quadratic covariance function.
-#'
 #'
 
 #' Compile Stan model
@@ -188,7 +159,7 @@ standata1 <- list(x = crash_data$id,
 #' safely use optimization to find maximum a posteriori (MAP) estimate
 #' get a very quick initial result to check that the model code is
 #' computing what we intended 
-#' for meow, we optimize similarly to the text. we will deviate later!
+#' 
 #| label: opt1
 #| results: hide
 tic('Finding MAP for model 1 with optimization')
@@ -198,18 +169,18 @@ opt1 <- model1$optimize(data = standata1, init = 0, algorithm = "bfgs",
 #| cache: true
 mytoc()
 
-#rejoice! it worked!
+
 
 #' Check whether parameters have reasonable values
+#' 
 odraws1 <- opt1$draws()
 subset(odraws1, variable = c("intercept", "sigma_f1", "lengthscale_f1", "sigma")) |>
   as.data.frame() |>
   tt()
 
-#so, our dataset has a very different temporal pattern from the birthday one,
-#which is annoying
-#so, from here on out, we must make some alterations
+
 #' Compare the model to the data
+#' 
 #| label: fig-crashes-opt1-vs-data
 oEf <- exp(as.numeric(subset(odraws1, variable = "f")))
 make_pf(crash_data, oEf) + layers_hline100
@@ -231,7 +202,8 @@ lap1 <- model1$laplace(data = standata1, mode = opt1, draws = 400,
 #| cache: true
 mytoc()
 
-#' Check whether parameters have reasonable values. With Laplace method, we get
+#' Check whether parameters have reasonable values. With Laplace
+#'  method, we get
 #' also some information about the uncertainty in the posterior.
 ldraws1 <- lap1$draws()
 summarise_draws(subset(ldraws1, variable = c("intercept", "sigma_f1", "lengthscale_f1", "sigma")),
@@ -240,7 +212,7 @@ summarise_draws(subset(ldraws1, variable = c("intercept", "sigma_f1", "lengthsca
 
 #next, check pareto k-hat diagnostic to check the quality
 #of the normal approx 
-
+#
 ldraws1 |>
   mutate_variables(lw = lp__ - lp_approx__, w = exp(lw - max(lw))) |> 
   subset_draws(variable = "w") |>
@@ -253,8 +225,7 @@ ldraws1 |>
 #' Next step:compare the result using MCMC chains
 
 
-#' We compare the result using MCMC chains.This is mainly code optimization
-#' stuff that I barely understand but appreciate nonetheless
+#' We compare the result using MCMC chains.
 #' 
 #| label: fit1
 #| results: hide
@@ -269,8 +240,9 @@ mytoc()
 
 
 #' We can reduce the possibility of getting stuck in minor modes and
-#' improve the warmup by using Pathfinder algorithm. How kind! 
+#' improve the warmup by using Pathfinder algorithm. 
 #'  We get 400 draws from 10 Pathfinder runs.
+#'  
 #| label: pth1
 #| cache: true
 tic('Sampling from Pathfinder approximation of model 1 posterior')
@@ -285,11 +257,13 @@ mytoc()
 #' is high, indicating the normal approximation is not good. (true) When
 #' Pareto-$\hat{k}$ is very high the Pareto smoothed importance
 #' sampling returns fewer distinct draws, and it is useful to check that, too.
+#' 
 pdraws1 <- pth1$draws()
 summarise_draws(subset(pdraws1, variable = c("lp__")), n_distinct) |>
   tt()
 
 #' Check whether parameters have reasonable values
+#' 
 summarise_draws(subset(pdraws1, variable = c("intercept", "sigma_f1", "lengthscale_f1", "sigma")),
                 default_summary_measures()) |>
   tt()
@@ -320,6 +294,7 @@ summarise_draws(subset(draws1, variable = c("intercept", "sigma_f1", "lengthscal
 #rhat=1 for all variables, so none of the chains got stuck in a different mode
 
 #' Trace plot
+#' 
 #| label: fig-crashes-fit1-trace
 #| out-width: 100%
 mcmc_trace(draws1, regex_pars = c("intercept", "sigma_f1", "lengthscale_f1", "sigma"))
@@ -327,19 +302,22 @@ mcmc_trace(draws1, regex_pars = c("intercept", "sigma_f1", "lengthscale_f1", "si
 #no multimodality which is about alright
 
 #' Fit plot:
+#' 
 #| label: fig-crashes-fit1-vs-data
 #| fig-height: 4
 #| fig-width: 8
 draws1 <- as_draws_matrix(draws1)
 Ef <- exp(apply(subset(draws1, variable = "f"), 2, median))
 make_pf(crash_data, Ef) + layers_hline100
+
 #what do we see from this lovely fit plot?
 #the slow drift 2012-2019 is still good, but the drop occurs too early.
-#the curve is also still too high in 2020 era, and th recovery post that
+#the curve is also still too high in 2020 era, and the recovery post that timeperiod
 #is underestimated still.
 
 
 #'Model comparison:
+#'
 #| label: fig-crashes-opt1-vs-fit1
 crash_data |>
   mutate(Ef = Ef,
@@ -348,6 +326,7 @@ crash_data |>
   geom_point(color = col_data) +
   geom_abline() +
   labs(x = "Ef from short Markov chain", y = "Ef from optimizing")
+
 #the points all lie on the diagonal, so the fit from the optimization
 #and thev posterior median from MCMC are the same.
 #So, MCMC and the optimization have the same aura on the fitted trend
@@ -355,13 +334,15 @@ crash_data |>
 
 #'One suggestion is to drop the intercept. This was a suggestion made for the bday
 #'data, but we will give it a try as well.
-#' Compile Stan model [gpbf1b.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf1b.stan)
+#' Compile Stan model 
+#' 
 #| label: model1b
 #| results: hide
 model1b <- cmdstan_model(stan_file = root("crashes", "gpbf1b.stan"),
                          include_paths = root("crashes"))
 
 #' First run Pathfinder
+#' 
 #| label: pth1b
 #| cache: true
 tic('Sampling from Pathfinder approximation of model 1b posterior')
@@ -374,6 +355,7 @@ pth1b <- model1b$pathfinder(data = standata1, init = 0.1,
 mytoc()
 
 #' Then sample using the Pathfinder initialization.
+#' 
 #| label: fit1b
 #| results: hide
 #| cache: true
@@ -391,14 +373,17 @@ mytoc()
 #' fit1$time()$chains
 #'fit1b$time()$chains
 #'in the console. All is well.
+#'
 draws1b <- fit1b$draws()
 summarise_draws(subset(draws1b, variable = c("sigma_f1", "lengthscale_f1", "sigma"))) |>
   tt()
 
 #' Trace plot:
+#' 
 #| label: fig-crashes-fit1b-trace
 #| out-width: 100%
 mcmc_trace(draws1b, regex_pars = c("sigma_f1", "lengthscale_f1", "sigma"))
+
 #All three chains still overlap. sigma is well constrained between 0.47-0.5,
 #the lengthscale stays similarly centered, and while sigmaf1 has more spikes,
 #the chains all still return to the same place.
@@ -422,11 +407,13 @@ mcmc_trace(draws1b, regex_pars = c("sigma_f1", "lengthscale_f1", "sigma"))
 #' 
 #' 
 #' Compile Stan model 2
+#' 
 #| results: hide
 model2 <- cmdstan_model(stan_file = root("crashes", "gpbf2.stan"),
                         include_paths = root("crashes"))
 
 #' Data to be passed to Stan
+#' 
 standata2 <- list(x = crash_data$id,
                   y = log(crash_data$crashes_relative100),
                   N = length(crash_data$id),
@@ -435,6 +422,7 @@ standata2 <- list(x = crash_data$id,
                   J_f2 = 20)
 
 #More pathfinder
+
 #| label: pth2
 #| cache: true
 tic('Sampling from Pathfinder approximation of model 2 posterior')
@@ -448,6 +436,7 @@ mytoc()
 #high pareto k value again, but we persevere
 #'
 #' Check whether parameters have reasonable values
+#' 
 pdraws2 <- pth2$draws()
 summarise_draws(subset(pdraws2, variable = c("lp__")), n_distinct) |>
   tt()
@@ -456,6 +445,7 @@ summarise_draws(subset(pdraws2, variable = c("sigma_", "lengthscale_", "sigma"),
   tt()
 
 #' Compare the model to the data
+#' 
 #| label: fig-crashes-pth2-vs-data
 draws2 <- as_draws_matrix(pdraws2)
 Ef <- exp(apply(subset(draws2, variable = "f"), 2, median))
@@ -467,6 +457,7 @@ pf  <- make_pf(crash_data, Ef) + layers_hline100
 pf1 <- make_pf1(crash_data, Ef1)
 pf2 <- make_pf2(crash_data, Ef2)
 compose_3panel(pf, pf1, pf2)
+
 #bottom left graph shows the slow trend across years
 #bottom right gives a month-month look (yearly component). It's lowest in Jan-April, and higher from
 #May-December, and further spikes at the end of December before plumeting back down.
@@ -479,6 +470,7 @@ compose_3panel(pf, pf1, pf2)
 #' the draws produce sensible model predictions.
 #' 
 #' Sample short chains using the Pathfinder result as initial values:
+#' 
 #| label: fit2
 #| results: hide
 #| cache: true
@@ -491,11 +483,13 @@ fit2 <- model2$sample(data = standata2, iter_warmup = 100, iter_sampling = 100,
 mytoc()
 #
 #' Check whether parameters have reasonable values
+#' 
 draws2 <- fit2$draws()
 summarise_draws(subset(draws2, variable = c("sigma_", "lengthscale_", "sigma"), regex = TRUE)) |>
   tt()
 
 #' Compare the model to the data
+#' 
 #| label: fig-crashes-fit2-vs-data
 draws2 <- as_draws_matrix(draws2)
 Ef <- exp(apply(subset(draws2, variable = "f"), 2, median))
@@ -507,6 +501,7 @@ pf  <- make_pf(crash_data, Ef) + layers_hline100
 pf1 <- make_pf1(crash_data, Ef1)
 pf2 <- make_pf2(crash_data, Ef2)
 compose_3panel(pf, pf1, pf2)
+
 #so, our yearly trend curve is low. a little too low, even. this is likely
 #due to the covid average shifting everything in such a way.
 
@@ -520,11 +515,13 @@ compose_3panel(pf, pf1, pf2)
 #' 
 
 #' Compare the mean and sd of parameters from Pathfinder and MCMC.
+#' 
 #| label: fig-crashes-pth2-vs-fit2
 variables <- names(model2$variables()$parameters)
 sp <- summarise_draws(subset(pdraws2, variable = variables))
 sm <- summarise_draws(subset(draws2, variable = variables))
 make_pth_vs_fit(sm, sp)
+
 #The chart shows pathfinder is having troubles to properly approximate the posterior for
 #some parameters. There was a similar issue from the check in model 1b, but there are some
 #more notable discrepencies here, such has how far some betaf1 coefficients are from the
@@ -547,13 +544,15 @@ make_pth_vs_fit(sm, sp)
 #' coefficients for other weekdays.
 #' 
 #' 
-#' Compile Stan model 3 [gpbf3.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf3.stan)
+#' Compile Stan model 3
+#' 
 #| label: model3
 #| results: hide
 model3 <- cmdstan_model(stan_file = root("crashes", "gpbf3.stan"),
                         include_paths = root("crashes"))
 
 #' Data to be passed to Stan
+#' 
 standata3 <- list(x = crash_data$id,
                   y = log(crash_data$crashes_relative100),
                   N = length(crash_data$id),
@@ -563,6 +562,7 @@ standata3 <- list(x = crash_data$id,
                   day_of_week = crash_data$day_of_week)
 
 #' Pathfinder:
+#' 
 #| label: pth3
 #| cache: true
 tic('Sampling from Pathfinder approximation of model 3 posterior')
@@ -578,9 +578,7 @@ mytoc()
 #pth3 to initialize
 #
 #' Sample short chains using the Pathfinder result as initial values
-#' (although the result from short chains can be useful in a quick
-#' workflow, the result should not be used as the final result)
-#' THIS IS THE MCMC BLOCK FOR COMPARISON. THIS ONE IS GOOD..
+#' 
 #| label: fit3
 #| results: hide
 #| cache: true
@@ -593,18 +591,19 @@ fit3 <- model3$sample(data = standata3, iter_warmup = 100, iter_sampling = 100,
 mytoc()
 
 #' Check whether parameters have reasonable values
-#' #KEEP
+#' 
 draws3 <- fit3$draws()
 summarise_draws(subset(draws3, variable = c("sigma_", "lengthscale_", "sigma"), regex = TRUE)) |>
   tt()
 summarise_draws(subset(draws3, variable = c("beta_f3"))) |>
   tt()
+
 #this is looking well: we can see obvious DOW effects
 #diagnostics: rhat=1 for all is great. ESS bulk/tail are looking good,
 #SD is reasonable
 #
 #' Compare the model to the data
-#' #KEEP
+#' 
 #| label: fig-crashes-fit3-vs-data
 draws3 <- as_draws_matrix(draws3)
 Ef <- exp(apply(subset(draws3, variable = "f"), 2, median))
@@ -638,12 +637,14 @@ compose_4panel(pf, pf1, pf2, pf3)
 #' covariance function.
 #' 
 #' Compile Stan model 4 
+#' 
 #| label: model4
 #| results: hide
 model4 <- cmdstan_model(stan_file = root("crashes", "gpbf4.stan"),
                         include_paths = root("crashes"))
 
 #' Data to be passed to Stan
+#' 
 standata4 <- list(x = crash_data$id,
                   y = log(crash_data$crashes_relative100),
                   N = length(crash_data$id),
@@ -655,6 +656,7 @@ standata4 <- list(x = crash_data$id,
                   day_of_week = crash_data$day_of_week) 
 
 #' Pathfinder 
+#' 
 #| label: pth4
 #| cache: true
 tic('Sampling from Pathfinder approximation of model 4 posterior')
@@ -666,7 +668,7 @@ pth4 <- model4$pathfinder(data = standata4, init = 0.1,
 #| cache: true
 mytoc()
 #
-#OLD, BEFORE INCREASING ITERATIONS
+#OLD, BEFORE INCREASING ITERATIONS:
 
 #Good: rhat=1, 90% credible intervals exclude 0, suggesting
 #the weekday effects are consistently different from Monday
@@ -691,6 +693,7 @@ fit4 <- model4$sample(data = standata4, iter_warmup = 500, iter_sampling = 1000,
 mytoc()
 
 #' Check whether parameters have reasonable values
+#' 
 draws4 <- fit4$draws()
 summarise_draws(subset(draws4, variable = c("sigma_", "lengthscale_", "sigma"), regex = TRUE)) |>
   tt()
@@ -701,6 +704,7 @@ summarise_draws(subset(draws4, variable = c("beta_f3"))) |>
 #later on, we will probably want to go to 1000/1000 instead of 500/1000
 
 #' Compare the model to the data
+#' 
 #| label: fig-crashes-fit4-vs-data
 draws4 <- as_draws_matrix(draws4)
 Ef <- exp(apply(subset(draws4, variable = "f"), 2, median))
@@ -749,14 +753,16 @@ compose_4panel(pf, pf1, pf2, pf3b)
 #'that were agonized upon and will be further explored in the paper, we are switching to a non-centered
 #'version of the stan model 6 code.
 #'
-#'(Model 6: weekday and day-of-year effects
+#'Model 6: weekday and day-of-year effects
 # Non-centred parameterization for day-of-year effects
-# J_f2 = 8 selected after comparing sampling diagnostics)
+# J_f2 = 8 selected after comparing sampling diagnostics
 
 #The original centered model we found had poor sampling efficiency
 #'with particularly low E-BMFI values. Reducing J_f2 from 20 to 8 improved the diagnostics, but
 #'not the E-BMFI. The non-centered parametrization improved this So much
+#'
 #' Compile Stan model 6
+#' 
 #| label: model6
 #| results: hide
 model6 <- cmdstan_model(stan_file = root("crashes", "gpbf6_noncentered.stan"),
@@ -765,11 +771,11 @@ model6 <- cmdstan_model(stan_file = root("crashes", "gpbf6_noncentered.stan"),
 
 #' Data to be passed to Stan
 #' 
-#The original model fit SUUUUCKED with the day of year effects, so we do this weird thing wherein
-#we make J_f2=8. This fixes things, because [FIGURE OUT WHY HERE.]
+#The original model fit lowkey sucked with the day of year effects, so we do this weird thing wherein
+#we make J_f2=8. This fixes things.
 
 #the improvement here is in far better day of year effects.
-
+#
 standata6 <- list(x = crash_data$id,
                   y = log(crash_data$crashes_relative100),
                   N = length(crash_data$id),
@@ -800,6 +806,7 @@ fit6 <- model6$sample(data = standata6, iter_warmup = 500, iter_sampling = 1000,
                       init = pth6)
 #
 #' Check whether parameters have reasonable values
+#' 
 draws6 <- fit6$draws()
 summarise_draws(subset(draws6, variable = c("sigma_", "lengthscale_", "sigma"), regex = TRUE)) |>
   tt()
@@ -807,6 +814,7 @@ summarise_draws(subset(draws6, variable = c("beta_f3"))) |>
   tt()
 
 #' Compare the model to the data
+#' 
 #| label: fig-crashes-fit6-vs-data
 #| fig-width: 8
 #| fig-height: 7
@@ -838,6 +846,7 @@ pf2b <- make_pf2b(Ef4, f13, holidays = "fixed")
 compose_6panel(pf, pf1, pf2, pf3, pf2b)
 
 #' The following plot shows the day of year effect with 90% posterior intervals.
+#' 
 #| label: fig-crashes-fit6-day-of-year
 #| fig-width: 8
 #| fig-height: 3
@@ -856,6 +865,7 @@ f13r <- crash_data |>
   select(day, date) |>
   mutate(ydist = Ef4r) |>
   filter(day == 13)
+
 #' In this plot, things are looking good!!!!!!!!!!!
 #' 
 #'all of our coefficients with relation to Monday,
@@ -872,6 +882,7 @@ f13r <- crash_data |>
 #'per year. Ex, memorial day, labopr day, etc.
 #'
 #' Compile Stan model 7
+#' 
 #| label: model7
 #| results: hide
 model7 <- cmdstan_model(stan_file = root("crashes", "gpbf7_noncentered.stan"),
@@ -879,6 +890,7 @@ model7 <- cmdstan_model(stan_file = root("crashes", "gpbf7_noncentered.stan"),
                         force_recompile = TRUE)
 
 #' Floating special days
+#' 
 # Memorial day
 memorial_days <- with(crash_data, which(month == 5 & day_of_week == 1 & day >= 25))
 # Labor day
@@ -889,6 +901,7 @@ thanksgiving_days <- with(crash_data, which(month == 11 & day_of_week == 4 & day
 thanksgiving_days <- c(thanksgiving_days, thanksgiving_days + 1)
 
 #' Data to be passed to Stan
+#' 
 standata7 <- list(x = crash_data$id,
                   y = log(crash_data$crashes_relative100),
                   N = length(crash_data$id),
@@ -902,6 +915,7 @@ standata7 <- list(x = crash_data$id,
                   thanksgiving_days = thanksgiving_days)
 
 #' Pathfinder setup for chains:
+#' 
 #| label: pth7
 tic('Sampling from Pathfinder approximation of model 7 posterior')
 pth7 <- model7$pathfinder(data = standata7, init = 0.1,
@@ -923,6 +937,7 @@ fit7 <- model7$sample(data = standata7, iter_warmup = 500, iter_sampling = 1000,
 mytoc()
 
 #' Check whether parameters have reasonable values
+#' 
 draws7 <- fit7$draws()
 summarise_draws(subset(draws7, variable = c("sigma_", "lengthscale_", "sigma"), regex = TRUE)) |>
   tt()
@@ -930,6 +945,7 @@ summarise_draws(subset(draws7, variable = c("beta_f3"))) |>
   tt()
 
 #' Compare the model to the data
+#' 
 #| label: fig-crashes-fit7-vs-data
 #| fig-width: 8
 #| fig-height: 7
@@ -956,17 +972,18 @@ f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef
 pf2b <- make_pf2b(Ef4float, f13, holidays = "floating")
 compose_6panel(pf, pf1, pf2, pf3, pf2b)
 
-#the weekday convergance is still good!
+#the weekday convergence is still good!
 #the floating holiday match is also well compared to the data (for example,
 #the memorial day decrease from the raw data is -27%. In the model, it is about -28%)
 #
-#one issue to note: Labor day monday and tuesday currently7 share a single coefficient, but in the data
+#one issue to note: Labor day monday and tuesday currently share a single coefficient, but in the data
 #they go in different directions. it doesn't effect much of the overall fit, so for now this is just stuck as
 #a limitation
 
 #' 
 
 #' The following plot shows the day of year effect with 90% posterior intervals.
+#' 
 #| label: fig-crashes-fit7-day-of-year
 #| fig-width: 8
 #| fig-height: 3
@@ -994,15 +1011,13 @@ f13r <- crash_data |>
   select(day, date) |>
   mutate(ydist = Ef4floatr) |>
   filter(day == 13)
+
 #' In this plot, we see how much each calendar day moves crashes up or down, using 2016 as a template.
 #' it has special notes for the 13th of each month, which was notable for birthdays, but less for car crashes.
 #' I leave it in anyways because why not.
 #' 
 #' Memorial day and Thanksgiving are looking good with the raw data!
 #' There are some issues with Christmas and July 4, due to the prior shrinking them a lot.
-#' This will lead us into model 8!
-
-
 
 
 #' ## Model 8: long term smooth + seasonal + weekday with time dependent magnitude + day of year + special
@@ -1011,6 +1026,7 @@ f13r <- crash_data |>
 #' the time dependent day of week effect back to the model.
 #' 
 #' Compile Stan model 8
+#' 
 #| label: model8
 #| results: hide
 model8 <- cmdstan_model(stan_file = root("crashes", "gpbf8.stan"),
@@ -1018,6 +1034,7 @@ model8 <- cmdstan_model(stan_file = root("crashes", "gpbf8.stan"),
                         force_recompile = TRUE)
 
 #' Floating special days
+#' 
 # Memorial day
 memorial_days <- with(crash_data, which(month == 5 & day_of_week == 1 & day >= 25))
 # Labor day
@@ -1028,6 +1045,7 @@ thanksgiving_days <- with(crash_data, which(month == 11 & day_of_week == 4 & day
 thanksgiving_days <- c(thanksgiving_days, thanksgiving_days + 1)
 
 #' Data to be passed to Stan
+#' 
 standata8 <- list(x = crash_data$id,
                   y = log(crash_data$crashes_relative100),
                   N = length(crash_data$id),
@@ -1043,6 +1061,7 @@ standata8 <- list(x = crash_data$id,
                   thanksgiving_days = thanksgiving_days)
 
 #' Pathfinder sampling for Stan:
+#' 
 #| label: pth8_noresample
 #| cache: true
 tic('Sampling from Pathfinder approximation of model 6 posterior')
@@ -1055,8 +1074,7 @@ pth8 <- model8$pathfinder(data = standata8, init = 0.1,
 mytoc()
 
 #' Sample short chains using the Pathfinder result as initial values
-#' (although the result from short chains can be useful in a quick
-#' workflow, the result should not be used as the final result).
+#' 
 #| label: fit8
 #| results: hide
 #| cache: true
@@ -1069,13 +1087,15 @@ fit8 <- model8$sample(data = standata8, iter_warmup = 500, iter_sampling = 1000,
 mytoc()
 
 #' Check whether parameters have reasonable values
+#' 
 draws8 <- fit8$draws()
 summarise_draws(subset(draws8, variable = c("sigma_", "lengthscale_", "sigma"), regex = TRUE)) |>
   tt()
 summarise_draws(subset(draws8, variable = c("beta_f3"))) |>
   tt()
 
-#' Compare the model to the data
+#' Compare the model to the data\
+#' 
 #| label: fig-crashes-fit8-vs-data
 #| fig-width: 8
 #| fig-height: 7
@@ -1103,6 +1123,7 @@ pf3b <- make_pf3b(crash_data, Ef3, Ef1_vec = Ef1, weekday_labels = TRUE)
 f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
 pf2b <- make_pf2b(Ef4float, f13, holidays = "floating")
 compose_6panel(pf, pf1, pf2, pf3b, pf2b)
+
 #The diagnostics look great!r hat is 1, the ESS are both good, and there aren't any obvious
 #mixing problems.
 #the new part of this model being showcased is the weekday effect over time.
@@ -1119,7 +1140,7 @@ compose_6panel(pf, pf1, pf2, pf3b, pf2b)
 #' 
 #' #Further improvements could mean adding more special days, accounting for holiday/weekend interaction,
 #' etc.
-#' These additions, however could mean overfitting. LOO-CV can determine if additional components
+#' These additions, however could mean overfiting. LOO-CV can determine if additional components
 #' add meaningful improvements to the model.
 #'
 #' ### Quantitative predictive performance
