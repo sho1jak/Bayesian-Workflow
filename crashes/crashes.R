@@ -405,15 +405,6 @@ mcmc_trace(draws1b, regex_pars = c("sigma_f1", "lengthscale_f1", "sigma"))
 
 #' So, similarly to the bday mode, we drop global intercept from the rest of the models,
 #'  but continue using Pathfinder to initialize the sampling.
-#'
-#' Compare the mean and sd of parameters from Pathfinder and
-#' MCMC:
-#| label: fig-crashes-pth1-vs-fit1
-variables <- names(model1b$variables()$parameters)
-sp <- summarise_draws(subset(pth1b$draws(), variable = variables))
-sm <- summarise_draws(subset(draws1b, variable = variables))
-make_pth_vs_fit(sm, sp)
-#Pathfinder gets the parameter values roughly correct, but underestimates their uncertainty
 
 
 #' Now, dropping the intercept, let's move on to our second model iteration!
@@ -743,12 +734,10 @@ compose_4panel(pf, pf1, pf2, pf3b)
 #' other special days that are favored or disfavored.
 #' 
 #' This model has specifically flagged as a little testy in the text
-#' to the point that they had dropped it, and came back to the horseshoe prior
-#' later on in model 8.
+#' to the point that they had dropped it.
 #'
 #'Ultimately, the point of going through model 5 was more as a showcase of pathfinder's
-#'capabilities in saving a model that initially wouldn't even sample, as well as a first look
-#'at the horseshoe prior, which we will come back to as previously said.
+#'capabilities in saving a model that initially wouldn't even sample..
 #'
 #'As a result, we are going to skip past model 5, since it isn't going to have any
 #'input on the end result. 
@@ -956,9 +945,9 @@ Ef4 <- apply(subset(draws7, variable = "beta_f4"), 2, median) * sd(log(crash_dat
 Ef4 <- exp(Ef4) * 100
 Efloats <- apply(subset(draws7, variable = "beta_f5"), 2, median) * sd(log(crash_data$crashes_relative100))
 Efloats <- exp(Efloats) * 100
-floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
+floats2016 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
 Ef4float <- Ef4
-Ef4float[floats1988] <- Ef4float[floats1988] * Efloats[c(1, 2, 2, 3, 3)] / 100
+Ef4float[floats2016] <- Ef4float[floats2016] * Efloats[c(1, 2, 2, 3, 3)] / 100
 pf   <- make_pf(crash_data, Ef)
 pf1  <- make_pf1(crash_data, Ef1)
 pf2  <- make_pf2(crash_data, Ef2)
@@ -984,17 +973,17 @@ compose_6panel(pf, pf1, pf2, pf3, pf2b)
 draws7r <- as_draws_rvars(draws7)
 Ef4r <- exp(draws7r$beta_f4*sd(log(crash_data$crashes_relative100)))
 Efloatsr <- exp(draws7r$beta_f5*sd(log(crash_data$crashes_relative100)))
-floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
+floats2016 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
 Ef4floatr <- Ef4r
-Ef4floatr[floats1988] <- Ef4floatr[floats1988] * Efloatsr[c(1, 2, 2, 3, 3)]
+Ef4floatr[floats2016] <- Ef4floatr[floats2016] * Efloatsr[c(1, 2, 2, 3, 3)]
 draws7 <- as_draws_matrix(draws7)
 Ef4 <- apply(subset(draws7, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
 Ef4 <- exp(Ef4)
 Efloats <- apply(subset(draws7, variable = "beta_f5"), 2, median) * sd(log(crash_data$crashes_relative100))
 Efloats <- exp(Efloats)
-floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
+floats2016 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
 Ef4float <- Ef4
-Ef4float[floats1988] <- Ef4float[floats1988] * Efloats[c(1, 2, 2, 3, 3)]
+Ef4float[floats2016] <- Ef4float[floats2016] * Efloats[c(1, 2, 2, 3, 3)]
 f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
 pf2c <- make_pf2c(Ef4float, Ef4floatr, f13, holidays = "floating")
 pf2c
@@ -1014,16 +1003,19 @@ f13r <- crash_data |>
 #' This will lead us into model 8!
 
 
+
+
 #' ## Model 8: long term smooth + seasonal + weekday with time dependent magnitude + day of year + special
 #'
 #' As the day of year and floating day effects work well, we'll add
 #' the time dependent day of week effect back to the model.
 #' 
-#' Compile Stan model 8 [gpbf8.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf8.stan)
+#' Compile Stan model 8
 #| label: model8
 #| results: hide
 model8 <- cmdstan_model(stan_file = root("crashes", "gpbf8.stan"),
-                        include_paths = root("crashes"))
+                        include_paths = root("crashes"),
+                        force_recompile = TRUE)
 
 #' Floating special days
 # Memorial day
@@ -1050,63 +1042,7 @@ standata8 <- list(x = crash_data$id,
                   labor_days = labor_days,
                   thanksgiving_days = thanksgiving_days)
 
-#' Pathfinder is faster than sampling (although this result can be
-#' useful in a quick workflow, the result should not be used as the
-#' final result).
-#| label: pth8
-#| cache: true
-tic('Sampling from Pathfinder approximation of model 8 posterior')
-pth8 <- model8$pathfinder(data = standata8, init = 0.1,
-                          num_paths = 10, single_path_draws = 40, draws = 400,
-                          history_size = 50, max_lbfgs_iters = 100,
-                          refresh = 0)
-#'
-#| cache: true
-mytoc()
-
-#' Check whether parameters have reasonable values
-pdraws8 <- pth8$draws()
-summarise_draws(subset(pdraws8, variable = c("lp__")), n_distinct) |>
-  tt()
-summarise_draws(subset(pdraws8, variable = c("sigma_", "lengthscale_", "sigma"), regex = TRUE),
-                default_summary_measures()) |>
-  tt()
-summarise_draws(subset(pdraws8, variable = c("beta_f3")),
-                default_summary_measures()) |>
-  tt()
-
-#' Again we get only one or couple distinct draws (depending on luck).
-#' 
-#' Compare the model to the data
-#| label: fig-crashes-pth8-vs-data
-#| fig-width: 8
-#| fig-height: 7
-draws8 <- as_draws_matrix(pdraws8)
-Ef <- exp(apply(subset(draws8, variable = "f"), 2, median))
-Ef1 <- apply(subset(draws8, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
-Ef2 <- apply(subset(draws8, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
-Ef_day_of_week <- apply(subset(draws8, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
-Ef3 <- apply(subset(draws8, variable = "f3"), 2, median)
-Ef3 <- exp(Ef3 - mean(Ef3) + mean(log(crash_data$crashes_relative100)))
-Ef4 <- apply(subset(draws8, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
-Ef4 <- exp(Ef4) * 100
-Efloats <- apply(subset(draws8, variable = "beta_f5"), 2, median) * sd(log(crash_data$crashes_relative100))
-Efloats <- exp(Efloats) * 100
-floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
-Ef4float <- Ef4
-Ef4float[floats1988] <- Ef4float[floats1988] * Efloats[c(1, 2, 2, 3, 3)] / 100
-pf   <- make_pf(crash_data, Ef, fit_geom = "point")
-pf1  <- make_pf1(crash_data, Ef1)
-pf2  <- make_pf2(crash_data, Ef2)
-pf3b <- make_pf3b(crash_data, Ef3, Ef1_vec = Ef1, weekday_labels = TRUE)
-f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
-pf2b <- make_pf2b(Ef4float, f13, holidays = "floating")
-compose_6panel(pf, pf1, pf2, pf3b, pf2b)
-
-#' We turn of the PSIS resampling in Stan.
+#' Pathfinder sampling for Stan:
 #| label: pth8_noresample
 #| cache: true
 tic('Sampling from Pathfinder approximation of model 6 posterior')
@@ -1157,9 +1093,9 @@ Ef4 <- apply(subset(draws8, variable = "beta_f4"), 2, median) * sd(log(crash_dat
 Ef4 <- exp(Ef4) * 100
 Efloats <- apply(subset(draws8, variable = "beta_f5"), 2, median) * sd(log(crash_data$crashes_relative100))
 Efloats <- exp(Efloats) * 100
-floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
+floats2016 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
 Ef4float <- Ef4
-Ef4float[floats1988] <- Ef4float[floats1988] * Efloats[c(1, 2, 2, 3, 3)] / 100
+Ef4float[floats2016] <- Ef4float[floats2016] * Efloats[c(1, 2, 2, 3, 3)] / 100
 pf   <- make_pf(crash_data, Ef, fit_geom = "point")
 pf1  <- make_pf1(crash_data, Ef1)
 pf2  <- make_pf2(crash_data, Ef2)
@@ -1167,551 +1103,79 @@ pf3b <- make_pf3b(crash_data, Ef3, Ef1_vec = Ef1, weekday_labels = TRUE)
 f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
 pf2b <- make_pf2b(Ef4float, f13, holidays = "floating")
 compose_6panel(pf, pf1, pf2, pf3b, pf2b)
+#The diagnostics look great!r hat is 1, the ESS are both good, and there aren't any obvious
+#mixing problems.
+#the new part of this model being showcased is the weekday effect over time.
+#The lines fan out until 2020 then converge to a narrow band,
+#which is the time-varying from model 4 working as desired.
 
-#' The inference for the model works fine, which hints that our RHS
-#' implementation for the model 5 had challenging posterior. Before
-#' testing RHS again, we'll test with an easier to implement Student's
-#' $t$ prior whether long tailed prior for day of year effect is
-#' reasonable. These experiments help also to find out whether the day
-#' of year effect is sensitive to the prior choice.
-#'
-#' Compare the mean and sd of parameters from Pathfinder and MCMC. In this case,
-#' we are using the non-resampled Pathfinder draws.
-#| label: fig-crashes-pth8-vs-fit8
-variables <- names(model8$variables()$parameters)
-sp <- summarise_draws(subset(pth8$draws(), variable = variables))
-sm <- summarise_draws(subset(draws8, variable = variables))
-make_pth_vs_fit(sm, sp)
+#we are going to skip trying the student's t prior, as the normal approximation works well
+#especially considering how large our dataset is. Similarly, we are going to remove the RHS prior,
+#some of the pathfinder optimization experiments, and LOO-R^2 calculation.
 
-#'
-#' ## Model 8+t_nu: day of year effect with Student's t prior
-#' 
-#' Compile Stan model 8 + t_nu [gpbf8tnu.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf8tnu.stan)
-#| label: model8tnu
-#| results: hide
-model8tnu <- cmdstan_model(stan_file = root("crashes", "gpbf8tnu.stan"),
-                           include_paths = root("crashes"))
-
-#' Pathfinder is faster than sampling (although this result can be
-#' useful in a quick workflow, the result should not be used as the
-#' final result). We turn off the resampling in Stan to get distinct
-#' draws for initialization of MCMC.
-#| label: pth8tnu
-#| cache: true
-tic('Sampling from Pathfinder approximation of model 8tnu posterior')
-pth8tnu <- model8tnu$pathfinder(data = standata8, init = 0.1,
-                                num_paths = 10, single_path_draws = 40, draws = 400,
-                                history_size = 50, max_lbfgs_iters = 100,
-                                refresh = 0, psis_resample = FALSE)
-#'
-#| cache: true
-mytoc()
-
-#' Sample short chains using the Pathfinder result as initial values
-#' (although the result from short chains can be useful in a quick
-#' workflow, the result should not be used as the final result).
-#| label: fit8tnu
-#| results: hide
-#| cache: true
-tic('MCMC sampling from model 8tnu posterior with Pathfinder initialization')
-fit8tnu <- model8tnu$sample(data = standata8, iter_warmup = 100, iter_sampling = 100,
-                            chains = 4, parallel_chains = 4,
-                            init = pth8tnu, refresh = 10)
-#'
-#| cache: true
-mytoc()
-
-#' We get a high number of divergences. The posterior clearly has a
-#' challenging shape. If we would like to continue using this model,
-#' eventually we should fix the computational issues, but before that
-#' we can examine the initial results in case we decide to not
-#' continue with this model after all.
-#' 
-#' Check whether parameters have reasonable values
-draws8tnu <- fit8tnu$draws()
-summarise_draws(subset(draws8tnu, variable = c("intercept", "sigma_", "lengthscale_", "sigma", "nu_"), regex = TRUE)) |>
-  tt()
-#' Posterior of degrees of freedom `nu_f4` is very close to 0.5, and
-#' thus the distribution has thicker tails than Cauchy. This is strong
-#' evidence that the distribution of day of year effects is far from
-#' normal.
-
-#' Compare the model to the data
-#| label: fig-crashes-fit8tnu-vs-data
-#| fig-width: 8
-#| fig-height: 7
-draws8 <- as_draws_matrix(draws8tnu)
-Ef <- exp(apply(subset(draws8, variable = "f"), 2, median))
-Ef1 <- apply(subset(draws8, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
-Ef2 <- apply(subset(draws8, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
-Ef_day_of_week <- apply(subset(draws8, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
-Ef3 <- apply(subset(draws8, variable = "f3"), 2, median)
-Ef3 <- exp(Ef3 - mean(Ef3) + mean(log(crash_data$crashes_relative100)))
-Ef4 <- apply(subset(draws8, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
-Ef4 <- exp(Ef4) * 100
-Efloats <- apply(subset(draws8, variable = "beta_f5"), 2, median) * sd(log(crash_data$crashes_relative100))
-Efloats <- exp(Efloats) * 100
-floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
-Ef4float <- Ef4
-Ef4float[floats1988] <- Ef4float[floats1988] * Efloats[c(1, 2, 2, 3, 3)] / 100
-pf   <- make_pf(crash_data, Ef, fit_geom = "point")
-pf1  <- make_pf1(crash_data, Ef1)
-pf2  <- make_pf2(crash_data, Ef2)
-pf3b <- make_pf3b(crash_data, Ef3, Ef1_vec = Ef1, weekday_labels = TRUE)
-f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
-pf2b <- make_pf2b(Ef4float, f13, holidays = "floating")
-compose_6panel(pf, pf1, pf2, pf3b, pf2b)
-
-#' The other effects seem to be quite similar as with the previous
-#' model, but the day of year effects are clearly different with most
-#' days having non-detectable effect. There are also effects that
-#' seemed to be quite clear in normal prior model such as 13th day of
-#' month effect, which is not visible anymore. As the posterior of
-#' degrees of freedom `t_nu` was concentrated close to 1, it's likely
-#' that the normal prior for day of year effect can't be the best. So
-#' far we hadn't used model comparison such as leave-one-out
-#' cross-validation (LOO-CV, @Vehtari+Gelman+Gabry:2017:psisloo) as
-#' each added component had qualitatively big and reasonable
-#' effect. Now as day of year effect is sensitive to prior choice, but
-#' it's not clear how much better $t_\nu$ prior distribution is we use
-#' LOO-CV to compare the models.
-loo8 <- fit8$loo()
-loo8tnu <- fit8tnu$loo()
-loo_compare(list(`Model 8 normal` = loo8, `Model 8 Student's t` = loo8tnu)) |>
-  select(model, elpd_diff, se_diff, p_worse, diag_diff, diag_elpd) |>
-  tt() |>
-  format_tt(j=4, replace = "-")
-#' As we could have expected based on the posterior of `nu_f4`
-#' Student's t prior on day of year effects is better. As low degrees
-#' of freedom indicate a thick tailed distribution for day of year
-#' effect is needed, we decided to test again RHS prior.
-#'
-#' We did get warnings about high Pareto-$\hat{k}$ values, but as the
-#' difference is big, and the normal model is nested in the Student's
-#' $t$ model with the posterior clearly indicating non-normality, we
-#' don't need to fix the LOO computation to trust this specific
-#' comparison.
-#' 
-#' Compare the mean and sd of parameters from Pathfinder and MCMC. In this case,
-#' we are using the non-resampled Pathfinder draws.
-#| label: fig-crashes-pth8tnu-vs-fit8tnu
-variables <- names(model8tnu$variables()$parameters)
-sp <- summarise_draws(subset(pth8tnu$draws(), variable = variables))
-sm <- summarise_draws(subset(draws8tnu, variable = variables))
-make_pth_vs_fit(sm, sp)
-
-#' ## Model 8+RHS: day of year effect with RHS prior
-#'
-#' Model 5 had RHS prior but the problem was that optimization result
-#' wasn't even close to sensible and MCMC was very slow. Given the
-#' other models we now know that the problem is not in adding day of
-#' year effect or combining it with time dependent magnitude for the
-#' day of week effect. It was easier now to focus on figuring out the
-#' problem in RHS. Since RHS is presented as a scale mixture of
-#' normals involving hierarchical prior, it is common to use
-#' non-centered parameterization for RHS prior. Non-centered
-#' parameterization is useful when the information from the likelihood
-#' is weak and the prior dependency dominates in the posterior
-#' dependency. RHS is often used when there are less observations than
-#' unknowns. In this problem each unknown (one day of year effect) is
-#' informed by several observations from different years, and then it
-#' might be that the centered parameterization is better. And this
-#' turned out to be true and the inference for model 8 with centered
-#' parameterization RHS prior on day of year effect worked much better
-#' than for model 5.  (In Stan it was easy to test switch from
-#' non-centered to centered parameterization by removing the multiplier
-#' from one of the parameter declarations).
-#'
-#' Compile Stan model 8 + RHS [gpbf8rhs.stan](https://github.com/avehtari/Bayesian-Workflow/blob/master/crash_data/gpbf8rhs.stan)
-#| label: model8rhs
-#| results: hide
-model8rhs <- cmdstan_model(stan_file = root("crashes", "gpbf8rhs.stan"),
-                           include_paths = root("crashes"))
-
-#' Add a global scale for RHS prior
-standata8 <- c(standata8,
-               scale_global = 0.1) # global scale for RHS prior
-
-#' Pathfinder is faster than sampling (although this result can be
-#' useful in a quick workflow, the result should not be used as the
-#' final result).
-#| label: pth8rhs
-#| cache: true
-tic('Sampling from Pathfinder approximation of model 8rhs posterior')
-pth8rhs <- model8rhs$pathfinder(data = standata8, init = 0.1,
-                                num_paths = 10, single_path_draws = 40, draws = 400,
-                                history_size = 50, max_lbfgs_iters = 100,
-                                refresh = 0, psis_resample = FALSE)
-#'
-#| cache: true
-mytoc()
-
-#' Sample short chains using the optimization result as initial values
-#' (although the result from short chains can be useful in a quick
-#' workflow, the result should not be used as the final result).
-#| label: fit8rhs
-#| results: hide
-#| cache: true
-tic('MCMC sampling from model 8rhs posterior with Pathfinder initialization')
-fit8rhs <- model8rhs$sample(data = standata8, iter_warmup = 100, iter_sampling = 100,
-                            chains = 4, parallel_chains = 4,
-                            init = pth8rhs, refresh = 10)
-#'
-#| cache: true
-mytoc()
-
-#' We get a high number of divergences. The posterior clearly has a
-#' challenging shape. If we would like to continue using this model,
-#' eventually we should fix the computational issues, but before that
-#' we can examine the initial results in case we decide to not
-#' continue with this model after all.
-#'
-#' Check whether parameters have reasonable values
-draws8rhs <- fit8rhs$draws()
-summarise_draws(subset(draws8rhs, variable = c("sigma_", "lengthscale_", "sigma"), regex = TRUE)) |>
-  tt()
-
-#' Compare the model to the data
-#| label: fig-crashes-fit8rhs-vs-data
-#| fig-width: 8
-#| fig-height: 7
-draws8 <- as_draws_matrix(draws8rhs)
-Ef <- exp(apply(subset(draws8, variable = "f"), 2, median))
-Ef1 <- apply(subset(draws8, variable = "f1"), 2, median)
-Ef1 <- exp(Ef1 - mean(Ef1) + mean(log(crash_data$crashes_relative100)))
-Ef2 <- apply(subset(draws8, variable = "f2"), 2, median)
-Ef2 <- exp(Ef2 - mean(Ef2) + mean(log(crash_data$crashes_relative100)))
-Ef_day_of_week <- apply(subset(draws8, variable = "f_day_of_week"), 2, median)
-Ef_day_of_week <- exp(Ef_day_of_week - mean(Ef_day_of_week) + mean(log(crash_data$crashes_relative100)))
-Ef3 <- apply(subset(draws8, variable = "f3"), 2, median)
-Ef3 <- exp(Ef3 - mean(Ef3) + mean(log(crash_data$crashes_relative100)))
-Ef4 <- apply(subset(draws8, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
-Ef4 <- exp(Ef4) * 100
-Efloats <- apply(subset(draws8, variable = "beta_f5"), 2, median) * sd(log(crash_data$crashes_relative100))
-Efloats <- exp(Efloats) * 100
-floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
-Ef4float <- Ef4
-Ef4float[floats1988] <- Ef4float[floats1988] * Efloats[c(1, 2, 2, 3, 3)] / 100
-pf   <- make_pf(crash_data, Ef, fit_geom = "point")
-pf1  <- make_pf1(crash_data, Ef1)
-pf2  <- make_pf2(crash_data, Ef2)
-pf3b <- make_pf3b(crash_data, Ef3, Ef1_vec = Ef1, weekday_labels = TRUE)
-f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
-pf2b <- make_pf2b(Ef4float, f13, holidays = "floating")
-compose_6panel(pf, pf1, pf2, pf3b, pf2b)
-
-#' Visually we get quite similar result as with $t_\nu$ prior. When we
-#' compare the models with LOO-CV [@Vehtari+Gelman+Gabry:2017:psisloo],
-#' RHS prior is better.
-loo8rhs <- fit8rhs$loo()
-loo_compare(list(`Model 8 Student's t` = loo8tnu, `Model 8 RHS` = loo8rhs)) |>
-  select(model, elpd_diff, se_diff, p_worse, diag_diff, diag_elpd) |>
-  tt() |>
-  format_tt(j=4, replace = "-")
-
-#' Compare the mean and sd of parameters from Pathfinder and MCMC. In this case,
-#' we are using the non-resampled Pathfinder draws.
-#| label: fig-crashes-pth8rhs-vs-fit8rhs
-variables <- names(model8rhs$variables()$parameters)
-sp <- summarise_draws(subset(pth8rhs$draws(), variable = variables))
-sm <- summarise_draws(subset(draws8rhs, variable = variables))
-make_pth_vs_fit(sm, sp)
-
-#' `lambda_f4` is a vector parameter for scale mixture presentation of
-#' RHS prior, and it is a weakly identifiable which can explain bigger
-#' differences between Pathfinder and MCMC than for other parameters.
-#' 
-
+#Continuing on:
 
 #' ### Further improvements for the day of year effect
 #' 
-#' It's unlikely that day of year effect would be unstructured with
-#' some distribution like RHS, and thus instead of trying to find a
-#' prior distribution that would improve LOO-CV, it would make more
-#' sense to further add structural information. For example, it would
-#' be possible to add more known special days and take into account
-#' that a special day effect and weekend effect probably are not
-#' additive. Furthermore if there are less crashes during some day, the
-#' crashes need to happen some other day and it can be assumed that
-#' there would be corresponding excess of crashes before of after a
-#' bank holiday. This ringing around days with less crashes is not
-#' simple as it is also affected whether the previous and following
-#' days are weekend days. This all gets more complicated than we want
-#' to include in this case study, but the reader can see how the
-#' similar gradual model building could be made by adding additional
-#' components. Eventually it is likely that there starts to be worry
-#' of overfitting, but integration over the unknown alleviates that
-#' and looking at the predictive performance estimates such LOO-CV can
-#' help to decide when the additional model components don't improve
-#' the predictive performance or can't be well identified.
+#' #Further improvements could mean adding more special days, accounting for holiday/weekend interaction,
+#' etc.
+#' These additions, however could mean overfitting. LOO-CV can determine if additional components
+#' add meaningful improvements to the model.
 #'
-#' ### Quantitative predictive performance for the series of models
-#' 
-#' We didn't use LOO-CV [@Vehtari+Gelman+Gabry:2017:psisloo] until in
-#' the end, as the qualitative differences between models were very
-#' convincing. We can use LOO-CV to check how big the difference in
-#' the predictive performance are and if the differences are big, we
-#' know that model averaging that would take into account the
-#' uncertainty would give weights close to zero for all but the most
-#' elaborate models.
-loo1 <- fit1$loo()
-loo2 <- fit2$loo()
-loo3 <- fit3$loo()
-loo4 <- fit4$loo()
-loo6 <- fit6$loo()
-loo7 <- fit7$loo()
-loo_compare(list(`Model 1` = loo1, `Model 2` = loo2, `Model 3` = loo3, `Model 4` = loo4, `Model 6` = loo6, `Model 7` = loo7, `Model 8 + RHS` = loo8rhs)) |>
-  select(model, elpd_diff, se_diff, p_worse, diag_diff, diag_elpd) |>
-  tt() |>
-  format_tt(j=4, replace = "-")
+#' ### Quantitative predictive performance
+#'
+#' We evaluate the predictive performance of our final model
+#' using leave-one-out cross-validation (LOO-CV).
+
+loo8 <- fit8$loo()
+
+loo8
+
+#important results: all pareto-k values are below 0.7. The model achieved an ELPD-LOO of 1787.3
+#(SE=92.2) and a LOOIC of -3574.6. We can observe the LOO approx was reliable for all observations.
 
 #' ### Residual analysis
 #' 
 #' We can get further ideas for how to improve the model also by
 #' looking at the residuals.
-#| label: fig-crashes-fit8rhs-residuals
+#' 
+#| label: fig-crashes-fit8-residuals
 #| fig-width: 8
 #| fig-height: 7
-draws8 <- as_draws_matrix(draws8rhs)
+
+draws8 <- as_draws_matrix(fit8$draws())
+
 Ef <- exp(apply(subset(draws8, variable = "f"), 2, median))
+
 crash_data |>
   mutate(Ef = Ef) |>
   ggplot(aes(x = date, y = log(crashes_relative100 / Ef))) +
   geom_point(color = col_data) +
   geom_hline(yintercept = 0, color = "gray") +
   scale_x_date(date_breaks = "1 year", date_labels = "%Y") +
+  labs(
+    x = "Year",
+    y = "Log-scale residual",
+    title = "Residuals for Model 8"
+  ) +
   theme(panel.grid.major.x = element_line(color = "gray", linewidth = 1))
-#' We can see some structure, specifically in years 1969--1978 the
-#' residual has negative peak in the middle of the year, while in years
-#' 1981--1988 the residual has positive peak in the middle of the
-#' year. This kind of pattern appears as we use the same seasonal
-#' effect for all years, but the magnitude of seasonal effect is
-#' changing. It would be possible to modify the model to include
-#' gradually changing seasonal effect, but leave it out from this case
-#' study. 
-#'
-#' The best model so far explains already 95% of the variance (LOO-R2).
-draws8 <- as_draws_matrix(draws8tnu)
-f <- exp(subset(draws8, variable = "f"))
-loo8tnu <- fit8tnu$loo(save_psis = TRUE)
-Efloo <- E_loo(f, psis_object = loo8tnu$psis_object)$value
-LOOR2 <- 1 - var(log(crash_data$crashes_relative100 / Efloo)) / var(log(crash_data$crashes_relative100))
-data.frame(Model = "Model 8 Student's t", `LOO-R2` = LOOR2) |>
-  tt()
-#' As it seems we could still improve by adding more structure and
-#' time varying seasonal effect, it seems the variability in the
-#' number of crashes from day to day is quite well predictable. Of
-#' course big part of the variation is due to planned induced crashes
-#' and c-sections, and thus hospitals do already control the number of
-#' crashes per day and there is no really practical use for the
-#' result. However there are plenty of similar time series, for
-#' example, in consumer behavior that are affected by special days.
-#'
-#' Above we used the same Stan model code for Pathfinder and MCMC
-#' which included generated quantities. If we want to use Pathfinder
-#' just for initialization, and trust it so that we don't need to
-#' check the generated quantities we can drop that out (or call it
-#' separately).
-#| label: model8rhs_nogq
-#| results: hide
-model8rhs_nogq <- cmdstan_model(stan_file = root("crashes", "gpbf8rhs_nogq.stan"),
-                                include_paths = root("crashes"),
-                                cpp_options = list(stan_threads = TRUE))
 
-#| label: pth8rhs_nogq
-#| cache: true
-tic('Sampling from Pathfinder approximation of model 8rhs posterior')
-pth8rhs <- model8rhs_nogq$pathfinder(data = standata8, init = 0.1,
-                                num_threads = 10,
-                                num_paths = 10, single_path_draws = 40, draws = 400,
-                                history_size = 50, max_lbfgs_iters = 100,
-                                refresh = 0, psis_resample = FALSE)
-#'
-#| cache: true
-mytoc()
+#residual analysis was conducted. The residuals were centered around zero generally. Around 52% of the residuals
+#were positive, suggesting the model doesn't have substantial overall bias. 
+#However, the residual autocorrelation showed some potential problems, ie temporal dependence. This suggests the model
+#doesn't capture all short-term fluctuations in crash activities. 
 
-#' As the generated quantities are not computed and written to the
-#' csv, the time in my laptop drops to 3s.
-#' 
-#' Above we created the MCMC initial values using PSIS resampling
-#' without replacement. When the Pathfinder is used just for
-#' initializing MCMC, we could further reduce the time by getting less
-#' draws. If we are worried of getting stuck in minor modes, we could
-#' still run more paths than the required number of initial values and
-#' resample without replacement in hope of dropping out the draws from
-#' the minor modes. At the moment (2024-01-21) there is a bug so that
-#' minimum number of draws per path is 25.
-#| label: pth8rhs_nogq_10draws
-#| cache: true
-tic('Sampling from Pathfinder approximation of model 8rhs posterior')
-pth8rhs <- model8rhs_nogq$pathfinder(data = standata8, init = 0.1,
-                                num_threads = 10,
-                                num_paths = 10, single_path_draws = 1, draws = 10,
-                                history_size = 50, max_lbfgs_iters = 100,
-                                refresh = 0, psis_resample = FALSE)
-#'
-#| cache: true
-mytoc()
-
-#' There is not much time saving and the number of paths run dominate.
-#' 
-#' If we are not worried about the minor modes we could run just 4
-#' paths.  At the moment (2024-01-21) there is a bug so that minimum
-#' number of draws per path is 25, but these draws the ones used to
-#' estimate ELBO, so there is no additional computational cost.
-#| label: pth8rhs_nogq_4draws
-#| cache: true
-tic('Sampling from Pathfinder approximation of model 8rhs posterior')
-pth8rhs <- model8rhs_nogq$pathfinder(data = standata8, init = 0.1,
-                                num_threads = 4,
-                                num_paths = 4, single_path_draws = 1, draws = 4,
-                                history_size = 50, max_lbfgs_iters = 100,
-                                refresh = 0, psis_resample = FALSE)
-#'
-#| cache: true
-mytoc()
-
-#' With my laptop, it takes about 1.5s to run 4 paths to get 4
-#' distinct draws to initialize MCMC.
-#'
-#' Alternatively we could run just one path with 4 draw from the
-#' normal approximation. 
-#| label: pth8rhs_nogq_single
-#| cache: true
-tic('Sampling from Pathfinder approximation of model 8rhs posterior')
-pth8rhs <- model8rhs_nogq$pathfinder(data = standata8, init = 0.1,
-                                num_threads = 4,
-                                num_paths = 1, single_path_draws = 4, draws = 4,
-                                history_size = 50, max_lbfgs_iters = 100,
-                                refresh = 0, psis_resample = FALSE)
-#'
-#| cache: true
-mytoc()
-
-#' The time goes down to less than 1s, but these draws are likely to have less
-#' variation than draws from multi-Pathfinder.
-#'
-#' Earlier we plotted mean and sd of several parameters based on MCMC
-#' and Pathfinder. Without generated quantities, we can easily
-#' increase the number of draws from the normal approximation to
-#' improve such mean and sd estimates, without increasing the
-#' computation time much.
-#' 
-#| label: pth8rhs_nogq_4000draws
-#| cache: true
-tic('Sampling from Pathfinder approximation of model 8rhs posterior')
-pth8rhs <- model8rhs_nogq$pathfinder(data = standata8, init = 0.1,
-                                     num_threads = 10,
-                                     num_paths = 40, single_path_draws = 100, draws = 4000,
-                                     history_size = 50, max_lbfgs_iters = 100,
-                                     refresh = 0, psis_resample = FALSE)
-#'
-#| cache: true
-mytoc()
-
-#' Compare the mean and sd of some parameters from Pathfinder and MCMC. In this case,
-#' we are using the non-resampled Pathfinder draws.
-#| label: fig-crashes-pth8rhs-vs-fit8rhs-2
-variables <- names(model8rhs$variables()$parameters)
-sp <- summarise_draws(subset(pth8rhs$draws(), variable = variables))
-sm <- summarise_draws(subset(draws8rhs, variable = variables))
-make_pth_vs_fit(sm, sp, max.overlaps = 20)
-
-#' Plot the sd from Pathfinder divided by sd from MCMC. We see that
-#' for some parameters the order of magnitude is fine, but for some sd
-#' is underestimated by 2-3 orders of magnitude, which would make these
-#' estimates bad for initializing the mass matrix.
-#| label: fig-crashes-pth8rhs-vs-fit8rhs-sd-ratio
-make_sd_ratio(sm, sp)
- 
-#' In case of simpler models, Pathfinder estimates can be much
-#' better. For example, for the model 1b we get the following
-#| label: fig-crashes-pth1b-vs-fit1b-sd-ratio
-variables <- names(model1b$variables()$parameters)
-sp <- summarise_draws(subset(pth1b$draws(), variable = variables))
-sm <- summarise_draws(subset(draws1b, variable = variables))
-make_sd_ratio(sm, sp)
 
 #' ### More accurate inference
 #' 
-#' During all the iterative model building we favored optimization and
-#' short MCMC chains. In the end we also run with higher adapt_delta
-#' to reduce the probability of divergences, higher maximum treedepth
-#' to ensure higher effective sample size per iteration (ESS per
-#' second doesn't necessarily improve), and run much longer chains,
-#' but didn't see practical differences in plots or LOO-CV values. As
-#' running these longer chains can take hours they are not run as part
-#' of this notebook. An example of how to reduce probability of
-#' divergences and increase maximum treedepth is shown below (there is
-#' rarely need to increase adapt_delta larger than 0.95 and if there
-#' are still divergences with adapt_delta equal to 0.99, the posterior
-#' has serious problems and it should be considered whether
-#' re-parameterization, better data or more informative priors could
-#' help).
-#| label: fit8tnu_4000draws
-#| results: hide
-#| cache: true
-tic('MCMC sampling 4000 draws from model 8tnu posterior with earlier fit initialization')
-fit8tnu <- model8tnu$sample(data = standata8, chains = 4, parallel_chains = 4,
-                            iter_warmup = 500, adapt_delta = 0.95, init = fit8tnu)
-#| cache: true
-mytoc()
-
-#' Using this final model which is the best model based on LOO-CV
-#' comparison, we show the day of year effect with 90% posterior intervals.
-#| label: fig-crashes-fit8tnu-day-of-year
-#| fig-width: 8
-#| fig-height: 3
-draws8tnur <- as_draws_rvars(draws8tnu)
-Ef4r <- exp(draws8tnur$beta_f4*sd(log(crash_data$crashes_relative100)))
-Efloatsr <- exp(draws8tnur$beta_f5*sd(log(crash_data$crashes_relative100)))
-floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
-Ef4floatr <- Ef4r
-Ef4floatr[floats1988] <- Ef4floatr[floats1988] * Efloatsr[c(1, 2, 2, 3, 3)]
-draws8tnu <- as_draws_matrix(draws8tnu)
-Ef4 <- apply(subset(draws8tnu, variable = "beta_f4"), 2, median) * sd(log(crash_data$crashes_relative100))
-Ef4 <- exp(Ef4)
-Efloats <- apply(subset(draws8tnu, variable = "beta_f5"), 2, median) * sd(log(crash_data$crashes_relative100))
-Efloats <- exp(Efloats)
-floats1988 <- c(memorial_days[4], labor_days[c(5, 16)], thanksgiving_days[c(5, 16)]) - 1279
-Ef4float <- Ef4
-Ef4float[floats1988] <- Ef4float[floats1988] * Efloats[c(1, 2, 2, 3, 3)]
-f13  <- crash_data |> filter(year == 2016) |> select(day, date) |> mutate(y = Ef4float) |> filter(day == 13)
-pf2c <- make_pf2c(Ef4float, Ef4floatr, f13, holidays = "floating")
-pf2c
-
-
-#| echo: false
-f13r <- crash_data |>
-  filter(year == 2016) |>
-  select(day, date) |>
-  mutate(ydist = Ef4floatr) |>
-  filter(day == 13)
-#' In this plot, it seems like there is no 13th day effect. However,
-#' if we look at the mean effect over all 13th days, the probability
-#' that the relative number of crashes is less than 1 is
-#' `r round(mean(rvar_mean(f13r$ydist)<1), 4)*100`%, although
-#' with a small estimated effect of
-#' `r round(mean(1-rvar_mean(f13r$ydist)),3)*100`% fewer crashes.
+#' During model development, we used MCMC chains to reduce computation times while testing different
+#' model structures. The final model 8 was sampled using MCMC to obtain posterior estimates and 
+#' evaluate the model.
 #' 
-#' Although the final model used here for the day of year effects was
-#' the best according to LOO-CV, it is likely that there are similarly
-#' good models with slightly different priors that can influence how
-#' much the effects are shrunk to mean. In this case, this modeling is
-#' just for illustration of the computational workflow and for real
-#' life prediction models, much more thinking can be done to improve
-#' the model
-#'
-#' # References {.unnumbered}
-#'
-#' ::: {#refs}
-#' :::
-#'
-#' # Licenses {.unnumbered}
+#' For our final model, we used a non-centered parametrization for day of year effects to improve sampling.
+#' This helped address the E-BFMI issue occuring with the centralized parametrization.
 #' 
-#' * Code &copy; 2020--2025, Aki Vehtari, licensed under BSD-3.
-#' * Text &copy; 2020--2025, Aki Vehtari, licensed under CC-BY-NC 4.0.
+#' We did a predictive performance of said model using LOO-CV, and everything looked well,
+#' with a note of possible temporal dependence. We will let this remain a limitation of the model.
 #' 
+#' And thus, we are done!

@@ -42,7 +42,7 @@ parameters {
   vector[2*J_f2] beta_f2;       // the basis functions coefficients for f2
   vector[6] beta_f3;            // day of week effect
   vector[M_g3] beta_g3;         // the basis functions coefficients for g3
-  vector[366] beta_f4;          // day of year effect
+  vector[366] beta_f4_raw;          // day of year effect
   vector[3] beta_f5;            // floating special days effects
   real<lower=0> lengthscale_f1; //
   real<lower=0> lengthscale_f2; //
@@ -52,6 +52,9 @@ parameters {
   real<lower=0> sigma_g3;       // scale of g3
   real<lower=0> sigma_f4;       // scale of day of year effect
   real<lower=0> sigma;          // residual scale
+}
+transformed parameters {
+  vector[366] beta_f4 = sigma_f4 * beta_f4_raw;
 }
 model {
   // spectral densities for f1, f2, and g3
@@ -72,7 +75,7 @@ model {
   beta_f2 ~ normal(0, 1);
   beta_f3 ~ normal(0, 1);
   beta_g3 ~ normal(0, 1);
-  beta_f4 ~ normal(0, sigma_f4);
+  beta_f4_raw ~ std_normal();
   beta_f5 ~ normal(0, 1);
   lengthscale_f1 ~ lognormal(log(700/xsd), 1);
   lengthscale_f2 ~ normal(0, .1);
