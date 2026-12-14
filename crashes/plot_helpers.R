@@ -1,8 +1,8 @@
-#' # Plot helpers for birthdays.R
+#' # Plot helpers for crashes.R
 #'
 #' Shared color aliases, layer lists, holiday annotations, subplot
 #' factory functions, and patchwork layout helpers.  Source this file
-#' once near the top of birthdays.R after `set1` is defined.
+#' once near the top of crashes.R after `set1` is defined.
 
 # ── Step 1: Named color aliases ───────────────────────────────────────────────
 #' col_fit  — model fit line / points  (Set1 red,  set1[1])
@@ -51,18 +51,15 @@ layers_scale_weekday <- list(
 # ── Step 3: Holiday annotation lists ─────────────────────────────────────────
 #' holiday_labels_fixed(Ef4vec)
 #'   Returns 7 annotate("text") calls for fixed US holidays.
-#'   Ef4vec  — 366-element numeric vector (one value per day of 1988,
+#'   Ef4vec  — 366-element numeric vector (one value per day of 2016,
 #'              a leap year) used to position labels on the y axis.
 #'   The offsets (+/-) keep labels clear of the fit line.
 holiday_labels_fixed <- function(Ef4vec) {
   list(
-    annotate("text", x = as.Date("2016-01-01"),      y = Ef4vec[1]   - 1,   label = "New year"),
-    annotate("text", x = as.Date("2016-02-14"),      y = Ef4vec[45]  + 1.5, label = "Valentine's day"),
-    annotate("text", x = as.Date("2016-02-29"),      y = Ef4vec[60]  - 2.5, label = "Leap day"),
-    annotate("text", x = as.Date("2016-04-01"),      y = Ef4vec[92]  - 1.5, label = "April 1st"),
-    annotate("text", x = as.Date("2016-07-04")+5,      y = Ef4vec[186] - 1.5, label = "Independence day"),
-    annotate("text", x = as.Date("2016-10-31"),      y = Ef4vec[305] - 1.5, label = "Halloween"),
-    annotate("text", x = as.Date("2016-12-24"),      y = Ef4vec[359] - 2,   label = "Christmas")
+    annotate("text", x = as.Date("2016-01-01") + 3,  y = Ef4vec[1]   - 1.5, label = "New Year's Day"),
+    annotate("text", x = as.Date("2016-07-04") + 5,  y = Ef4vec[186] - 1.5, label = "Independence Day"),
+    annotate("text", x = as.Date("2016-12-25") - 14, y = Ef4vec[360] - 2,   label = "Christmas"),
+    annotate("text", x = as.Date("2016-12-31") - 30, y = Ef4vec[366] - 3.5, label = "New Year's Eve")
   )
 }
 
@@ -85,13 +82,10 @@ holiday_labels_floating <- function(Ef4vec) {
 #'   units rather than 1-2 birth units).
 holiday_labels_fixed_ratio <- function(Ef4vec) {
   list(
-    annotate("text", x = as.Date("2016-01-01") + 2,  y = Ef4vec[1]   - .025,  label = "New year"),
-    annotate("text", x = as.Date("2016-02-14"),       y = Ef4vec[45]  + .025,  label = "Valentine's day"),
-    annotate("text", x = as.Date("2016-02-29"),       y = Ef4vec[60]  - .03,  label = "Leap day"),
-    annotate("text", x = as.Date("2016-04-01"),       y = Ef4vec[92]  - .025, label = "April 1st"),
-    annotate("text", x = as.Date("2016-07-04") + 6,  y = Ef4vec[186] - .02,  label = "Independence day"),
-    annotate("text", x = as.Date("2016-10-31"),       y = Ef4vec[305] - .025,  label = "Halloween"),
-    annotate("text", x = as.Date("2016-12-24"),       y = Ef4vec[359] - .025, label = "Christmas")
+    annotate("text", x = as.Date("2016-01-01") + 4,  y = Ef4vec[1]   - .025, label = "New Year's Day"),
+    annotate("text", x = as.Date("2016-07-04") + 6,  y = Ef4vec[186] - .02,  label = "Independence Day"),
+    annotate("text", x = as.Date("2016-12-25") - 14, y = Ef4vec[360] - .025, label = "Christmas"),
+    annotate("text", x = as.Date("2016-12-31") - 30, y = Ef4vec[366] - .04,  label = "New Year's Eve")
   )
 }
 
@@ -112,7 +106,7 @@ holiday_labels_floating_ratio <- function(Ef4vec) {
 
 #' make_pf(data, Ef_vec, fit_geom = c("line", "point"))
 #'   Overall fit vs raw data (full time series).
-#'   data     — birthdays data frame (must contain columns date,
+#'   data     — crash data frame (must contain columns date,
 #'               crashes_relative100)
 #'   Ef_vec   — numeric vector of posterior median fit values
 #'               (same length as nrow(data))
@@ -149,7 +143,7 @@ make_pf1 <- function(data, Ef1_vec) {
 #' make_pf2(data, Ef2_vec, date_breaks = "1 month")
 #'   Day-of-year seasonal component: data aggregated by day_of_year2,
 #'   fit overlaid as a line.
-#'   data        — birthdays data frame (columns: crashes_relative100,
+#'   data        — crash data frame (columns: crashes_relative100,
 #'                  day_of_year2)
 #'   Ef2_vec     — numeric vector of fit values (same length as
 #'                  nrow(data)); will be averaged over day_of_year2
@@ -176,7 +170,7 @@ make_pf2 <- function(data, Ef2_vec, date_breaks = "1 month") {
 
 #' make_pf3(data, Ef_dow_vec)
 #'   Day-of-week component: data scatter + fit line on integer x axis.
-#'   data        — birthdays data frame (columns: day_of_week,
+#'   data        — crash data frame (columns: day_of_week,
 #'                  crashes_relative100)
 #'   Ef_dow_vec  — numeric vector of length 7 (one value per weekday)
 make_pf3 <- function(data, Ef_dow_vec) {
@@ -194,7 +188,7 @@ make_pf3 <- function(data, Ef_dow_vec) {
 
 #' make_pf3b(data, Ef3_vec, Ef1_vec, weekday_labels = FALSE)
 #'   Time-varying weekday magnitude component.
-#'   data           — birthdays data frame (columns: date,
+#'   data           — crash data frame (columns: date,
 #'                     crashes_relative100, id)
 #'   Ef3_vec        — time-varying weekday effect (same length as
 #'                     nrow(data)); interpretation differs by model:
@@ -241,7 +235,7 @@ make_pf3b <- function(data, Ef3_vec, Ef1_vec = NULL,
 }
 
 #' make_pf2b(Ef4_vec, f13, holidays = c("fixed", "floating"))
-#'   Annotated day-of-year smooth line for year 1988.
+#'   Annotated day-of-year smooth line for year 2016.
 #'   Ef4_vec  — 366-element numeric vector of day-of-year effect
 #'               (on the crashes_relative100 / 100 scale, i.e. centred
 #'               at 100, not 1)
